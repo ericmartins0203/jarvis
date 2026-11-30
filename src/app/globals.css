@@ -1,0 +1,75 @@
+@import "tailwindcss";
+@import "@fontsource-variable/schibsted-grotesk";
+
+/* Paleta "aço": papel frio, tinta azul-aço, e dois sinais —
+   amarelo de sinalização para hoje e óxido para o que atrasou. */
+:root {
+  --fundo: #e9ecef;
+  --superficie: #f6f7f8;
+  --tinta: #17202b;
+  --grafite: #56626e;
+  --linha: #cbd2d9;
+  --sinal: #f2c230;
+  --sinal-tinta: #3b2f00;
+  --oxido: #a8362a;
+  --foco: #2b6cb0;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fundo: #131920;
+    --superficie: #1a222b;
+    --tinta: #e4e9ee;
+    --grafite: #95a2af;
+    --linha: #2c3843;
+    --sinal: #f2c230;
+    --sinal-tinta: #2a2100;
+    --oxido: #e0705f;
+    --foco: #7fb2ea;
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --font-sans: "Schibsted Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-fundo: var(--fundo);
+  --color-superficie: var(--superficie);
+  --color-tinta: var(--tinta);
+  --color-grafite: var(--grafite);
+  --color-linha: var(--linha);
+  --color-sinal: var(--sinal);
+  --color-sinal-tinta: var(--sinal-tinta);
+  --color-oxido: var(--oxido);
+  --color-foco: var(--foco);
+}
+
+html {
+  background: var(--fundo);
+  color: var(--tinta);
+  -webkit-text-size-adjust: 100%;
+}
+
+:focus-visible {
+  outline: 2px solid var(--foco);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* O único movimento automático: as barras da faixa crescem ao abrir. */
+@keyframes crescer {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+.barra-cresce {
+  transform-origin: bottom;
+  animation: crescer 520ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .barra-cresce {
+    animation: none;
+  }
+}
