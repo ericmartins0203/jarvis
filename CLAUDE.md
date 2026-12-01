@@ -14,3 +14,15 @@ App local (Next.js 16) do assistente pessoal do Eric. Lê o second brain, um rep
 ## Antes de abrir PR
 
 `npm test && npm run typecheck && npm run build`.
+
+## Material para posts
+
+O Eric publica sobre o projeto no LinkedIn. Todo PR termina com a seção "Para posts" do modelo (`.github/pull_request_template.md`), preenchida com o que esse PR rende:
+
+- **Problema:** o que doía, em uma frase.
+- **Decisão:** o que foi escolhido, o que ficou de fora e por quê.
+- **Números:** só o que foi medido (testes, tempo, custo, latência, acerto).
+- **Imagem:** captura do modo demo, nunca com dado real.
+- **Lição:** o que surpreendeu ou deu errado.
+
+PR só de manutenção: escreva "nada novo". O PR é público, então nada de dado pessoal ali. Depois do merge, a ficha entra na nota de carreira do JARVIS no vault (`20-areas/carreira/jarvis.md`), por PR no vault.
