@@ -52,6 +52,10 @@ Para ver com tarefas fictícias, sem o vault: `npm run demo`.
 - **O navegador do Windows não abre**: tente <http://127.0.0.1:3000>. O servidor escuta só em `127.0.0.1` de propósito; o acesso pelo celular vem depois, pelo Tailscale.
 - **Uma tarefa anotada pelo celular não aparece**: ela foi commitada na nuvem. Rode `git pull` no vault e volte para a aba.
 
+## Servidor
+
+A VPS que vai receber o JARVIS se prepara com os scripts de `infra/vps/`. O passo a passo está em [docs/vps.md](docs/vps.md).
+
 ## Formato das tarefas
 
 O mesmo da skill `tarefas` do vault, com inline fields do Dataview:
