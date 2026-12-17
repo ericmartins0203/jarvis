@@ -26,10 +26,10 @@ cd ~/code
 git clone https://github.com/ericmartins0203/jarvis
 cd jarvis
 npm install
-cp .env.example .env.local
+cp .env.example .env
 ```
 
-Abra o `.env.local` e aponte o `SECOND_BRAIN_PATH` para o clone local do vault:
+Abra o `.env` e aponte o `SECOND_BRAIN_PATH` para o clone local do vault:
 
 ```bash
 SECOND_BRAIN_PATH=~/code/second-brain
@@ -47,10 +47,20 @@ Para ver com tarefas fictícias, sem o vault: `npm run demo`.
 
 ### Se algo der errado
 
-- **"Diga onde está o second brain"**: o `.env.local` não existe ou está sem `SECOND_BRAIN_PATH`. Reinicie o `npm run dev` depois de criar.
+- **"Diga onde está o second brain"**: o `.env` não existe ou está sem `SECOND_BRAIN_PATH`. Reinicie o `npm run dev` depois de criar.
 - **"O tarefas.md não está nesse caminho"**: o caminho aponta para a pasta errada. Ele deve ser a pasta do vault (onde está o `tarefas.md`) ou o próprio arquivo.
 - **O navegador do Windows não abre**: tente <http://127.0.0.1:3000>. O servidor escuta só em `127.0.0.1` de propósito; o acesso pelo celular vem depois, pelo Tailscale.
 - **Uma tarefa anotada pelo celular não aparece**: ela foi commitada na nuvem. Rode `git pull` no vault e volte para a aba.
+
+### Em Docker
+
+Para deixar o JARVIS ligado no notebook, do mesmo jeito que vai rodar na VPS:
+
+```bash
+docker compose up -d --build
+```
+
+O mesmo `.env` serve. O vault entra no container só para leitura. O passo a passo está em [docs/local.md](docs/local.md).
 
 ## Servidor
 
@@ -74,6 +84,7 @@ Só o texto é obrigatório. `prio` é `alta`, `media` (padrão) ou `baixa`; `es
 | `SECOND_BRAIN_PATH` | Pasta do vault ou caminho do `tarefas.md`. Aceita `~`. |
 | `JARVIS_TZ` | Fuso usado para "hoje" e para a semana. Padrão: `America/Sao_Paulo`. |
 | `JARVIS_DEMO` | `1` usa as tarefas fictícias de `fixtures/demo/`. |
+| `JARVIS_PORTA` | Porta do container no notebook (`docker compose`). Padrão: `3000`. |
 
 ## Desenvolvimento
 
