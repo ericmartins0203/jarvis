@@ -54,7 +54,7 @@ function SemArquivo({ fonte }: { fonte: Extract<Fonte, { ok: false }> }) {
       {fonte.motivo === "sem-caminho" ? (
         <div className="mt-6 space-y-4 text-[1.0625rem] leading-relaxed">
           <p>
-            O app lê as tarefas do clone local do second brain. Crie o <code>.env.local</code> na
+            O app lê as tarefas do clone local do second brain. Crie o <code>.env</code> na
             raiz deste projeto com o caminho da pasta e reinicie o servidor:
           </p>
           <pre className="overflow-x-auto rounded-md bg-superficie p-4 text-sm">
@@ -71,7 +71,7 @@ function SemArquivo({ fonte }: { fonte: Extract<Fonte, { ok: false }> }) {
             {fonte.detalhe ? ` e recebi ${fonte.detalhe}.` : "."}
           </p>
           <p>
-            Confira o <code>SECOND_BRAIN_PATH</code> no <code>.env.local</code>: ele aponta para a
+            Confira o <code>SECOND_BRAIN_PATH</code> no <code>.env</code>: ele aponta para a
             pasta do vault (onde fica o <code>tarefas.md</code>) ou para o próprio arquivo.
             {fonte.motivo === "nao-encontrado" && " Se o vault ainda não foi clonado, rode git clone antes."}
           </p>

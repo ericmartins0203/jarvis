@@ -18,3 +18,25 @@ jobs:
       - run: npm test
       - run: npm run typecheck
       - run: npm run build
+
+  # A imagem Docker sobe e responde, com as tarefas fictícias montadas como vault.
+  imagem:
+    runs-on: ubuntu-latest
+    env:
+      SECOND_BRAIN_PATH: ./fixtures/demo
+      JARVIS_DEMO: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build da imagem e container no ar
+        run: docker compose up -d --build --wait --wait-timeout 120
+      - name: API responde no modo demo
+        run: curl -fsS http://127.0.0.1:3000/api/tarefas | jq -e '.modo == "demo" and (.tarefas | length) > 0'
+      - name: Vault só leitura
+        run: |
+          if docker compose exec -T app touch /vault/teste; then
+            echo "O container conseguiu escrever no vault."
+            exit 1
+          fi
+      - name: Logs do container
+        if: always()
+        run: docker compose logs app
