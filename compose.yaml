@@ -1,35 +1,70 @@
 # JARVIS no notebook, em Docker. Guia: docs/local.md
 #
-#   docker compose up -d --build   # sobe (e refaz a imagem se o código mudou)
+#   docker compose up -d --build   # sobe tudo (e refaz as imagens se o código mudou)
 #   docker compose logs -f app     # acompanha
-#   docker compose down            # desliga
+#   docker compose down            # desliga (os dados do banco ficam)
 #
-# O SECOND_BRAIN_PATH vem do arquivo .env, na raiz deste projeto. É o mesmo
-# que o `npm run dev` lê, então um arquivo serve para os dois.
+# As variáveis vêm do .env, na raiz deste projeto.
 
 name: jarvis
 
+x-banco: &url-do-banco
+  DATABASE_URL: postgresql://jarvis:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env (veja docs/local.md)}@db:5432/jarvis
+
 services:
+  db:
+    # Postgres 18 com o pgvector já instalado (a busca no vault, na Etapa 5, usa).
+    image: pgvector/pgvector:pg18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: jarvis
+      POSTGRES_DB: jarvis
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env (veja docs/local.md)}
+    ports:
+      # Só no notebook: para o `npm run dev`, o importador e um cliente SQL.
+      - "127.0.0.1:${JARVIS_DB_PORTA:-5432}:5432"
+    volumes:
+      # A partir do Postgres 18, a imagem guarda os dados em /var/lib/postgresql.
+      - banco:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jarvis -d jarvis"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # Aplica as migrações pendentes e sai. O app só sobe depois que ele termina bem.
+  migrar:
+    build:
+      context: .
+      target: migracoes
+    image: jarvis-migracoes
+    environment: *url-do-banco
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
   app:
-    build: .
+    build:
+      context: .
+      target: app
     image: jarvis-app
     restart: unless-stopped
     ports:
       # Só no próprio notebook. O acesso de fora vem depois, pelo Tailscale.
       - "127.0.0.1:${JARVIS_PORTA:-3000}:3000"
     environment:
+      <<: *url-do-banco
       JARVIS_TZ: ${JARVIS_TZ:-America/Sao_Paulo}
       JARVIS_DEMO: ${JARVIS_DEMO:-}
-    volumes:
-      # A pasta do vault (não o tarefas.md sozinho: o git pull troca o
-      # arquivo, e a montagem de um arquivo continuaria vendo o antigo).
-      # read_only: o app não consegue escrever no vault, nem por engano.
-      - type: bind
-        source: ${SECOND_BRAIN_PATH:?defina SECOND_BRAIN_PATH no .env (veja docs/local.md)}
-        target: /vault
-        read_only: true
+    depends_on:
+      migrar:
+        condition: service_completed_successfully
     read_only: true
     tmpfs:
       - /tmp
     security_opt:
       - no-new-privileges:true
+
+volumes:
+  banco:

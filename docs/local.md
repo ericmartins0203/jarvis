@@ -1,14 +1,17 @@
 # JARVIS no notebook, em Docker
 
-O app roda num container, do mesmo jeito que vai rodar na VPS na Etapa 2. O vault não entra na imagem: a pasta é montada só para leitura, então o app não consegue escrever nela nem por engano.
+Três containers, do mesmo jeito que vão rodar na VPS na Etapa 2:
 
-Para mexer no código, o `npm run dev` continua sendo o caminho mais rápido (veja o README). O container serve para deixar o JARVIS ligado e para ensaiar o deploy.
+- **db**: o Postgres 18 (com pgvector), onde as tarefas moram. Os dados ficam num volume do Docker e sobrevivem a `docker compose down`.
+- **migrar**: aplica as migrações pendentes e sai.
+- **app**: o JARVIS, que só sobe depois de a migração terminar bem.
+
+Para mexer no código, o `npm run dev` continua sendo o caminho mais rápido (veja "Desenvolver" abaixo).
 
 ## Antes
 
 - Docker no Windows com o WSL2: o Docker Desktop com a integração do WSL ligada ou o Docker Engine instalado dentro do WSL. Os dois servem.
 - Rode os comandos no terminal do WSL, na pasta do projeto.
-- O clone do vault dentro do Linux (ex.: `~/code/second-brain`). Ler de `/mnt/c/...` funciona, mas é mais lento.
 
 ## 1. O arquivo .env
 
@@ -16,15 +19,9 @@ Para mexer no código, o `npm run dev` continua sendo o caminho mais rápido (ve
 cp .env.example .env
 ```
 
-Abra o `.env` e aponte o `SECOND_BRAIN_PATH` para a **pasta** do vault:
+Troque `troque-esta-senha` por uma senha sua **nas duas linhas** (`POSTGRES_PASSWORD` e `DATABASE_URL`). Use só letras e números: a senha entra dentro da URL do banco.
 
-```bash
-SECOND_BRAIN_PATH=~/code/second-brain
-```
-
-É a pasta, não o `tarefas.md`: o `git pull` troca o arquivo, e uma montagem do arquivo sozinho continuaria mostrando a versão antiga.
-
-O mesmo `.env` vale para o `npm run dev`. Se você já tinha um `.env.local`, passe o conteúdo dele para o `.env` e apague o `.env.local`: o Docker Compose só lê o `.env`, e o Next dá preferência ao `.env.local` quando os dois existem.
+Se você já tinha um `.env` ou um `.env.local` da versão anterior, junte tudo num `.env` só. O Docker Compose só lê o `.env`.
 
 ## 2. Subir
 
@@ -32,53 +29,86 @@ O mesmo `.env` vale para o `npm run dev`. Se você já tinha um `.env.local`, pa
 docker compose up -d --build
 ```
 
-A primeira vez leva alguns minutos (baixa a imagem do Node e faz o build). Depois, abra <http://localhost:3000> no navegador do Windows.
+A primeira vez leva alguns minutos (baixa as imagens do Node e do Postgres e faz o build). Depois, abra <http://localhost:3000> no navegador do Windows.
 
 Para conferir:
 
 ```bash
-docker compose ps        # STATUS deve chegar em "healthy" em uns 30 segundos
+docker compose ps        # db e app "healthy"; migrar aparece como "exited (0)", que é o certo
 ```
 
-"Healthy" quer dizer que o servidor respondeu e achou o `tarefas.md`.
+## Usar
+
+- **Nova tarefa:** o botão no alto ou a tecla `n`. Só o texto é obrigatório. O dia tem atalhos (hoje, amanhã, sem dia); o horário é opcional e só vale com dia.
+- **Editar:** clique no texto da tarefa. Dá para mudar tudo, inclusive o status (a fazer, fazendo, feita).
+- **Concluir e reabrir:** o círculo à esquerda.
+- **Apagar:** dentro do editor, com confirmação. O histórico da tarefa continua no banco.
+- **Adiar:** mudar o dia para depois conta como adiar, como na skill `tarefas`. Com 3 adiamentos ou mais, o contador fica vermelho.
+
+Cada mudança fica registrada na tabela `mudancas`, com o antes e o depois.
+
+## Importar o tarefas.md
+
+O importador lê o `tarefas.md` do vault e grava no banco. Ele não altera o arquivo.
+
+```bash
+npm install              # uma vez, para ter o importador no notebook
+npm run importar         # só mostra o que faria
+npm run importar -- --gravar
+```
+
+Ele lê o `SECOND_BRAIN_PATH` e a `DATABASE_URL` do `.env`. Pode rodar mais de uma vez: as linhas que já foram importadas são puladas. Uma linha que mudou no arquivo (outro texto, dia, projeto ou status) conta como nova.
+
+**Antes de importar de verdade:** até o servidor MCP da Etapa 2, o briefing das 6h39 e a skill `tarefas` do Claude continuam lendo o `tarefas.md` e não veem o banco. Importar é a "virada" das tarefas para a tela. Depois dela, anote e conclua pela tela, e o briefing fica desatualizado até o MCP.
+
+## Desenvolver
+
+Suba só o banco e a migração e rode o Next fora do Docker:
+
+```bash
+docker compose up -d db migrar
+npm run dev
+```
+
+Se o container do app estiver ligado, os dois disputam a porta 3000. Pare o container (`docker compose stop app`) ou mude a porta dele no `.env` (`JARVIS_PORTA=3100`).
+
+Para mudar o schema: edite `prisma/schema.prisma` e crie a migração com `npx prisma migrate dev --name o-que-mudou`. O CI confere se as migrações batem com o schema.
+
+Para olhar o banco: `docker compose exec db psql -U jarvis -d jarvis`.
 
 ## No dia a dia
 
 | Quero | Comando |
 |---|---|
-| Ver tarefas novas do vault | `git pull` no vault e volte para a aba. Não precisa reiniciar nada. |
 | Rodar a versão nova do código | `git pull` aqui e `docker compose up -d --build` |
 | Ver os logs | `docker compose logs -f app` |
-| Desligar | `docker compose down` |
-| Ver a demo, sem o vault | `SECOND_BRAIN_PATH=./fixtures/demo JARVIS_DEMO=1 docker compose up -d` |
+| Desligar | `docker compose down` (os dados ficam) |
+| Ver a demo, sem banco | `JARVIS_DEMO=1 docker compose up -d` ou `npm run demo` |
 
-O container volta sozinho quando o Docker liga (`restart: unless-stopped`). Para o JARVIS estar no ar sempre que o notebook liga:
+**Cuidado:** `docker compose down -v` apaga o volume do banco, com todas as tarefas. O backup automático chega com a VPS (Etapa 2). Até lá, para guardar uma cópia:
+
+```bash
+docker compose exec -T db pg_dump -U jarvis -d jarvis > backup-jarvis.sql
+```
+
+Os containers voltam sozinhos quando o Docker liga (`restart: unless-stopped`). Para o JARVIS estar no ar sempre que o notebook liga:
 
 - **Docker Desktop:** em Settings → General, marque "Start Docker Desktop when you sign in to your computer".
 - **Docker Engine no WSL:** ele sobe junto com o WSL, se o systemd estiver ligado (`systemd=true` na seção `[boot]` do `/etc/wsl.conf`). O WSL só liga quando você abre um terminal dele.
 
-### Container e `npm run dev` ao mesmo tempo
-
-Os dois usam a porta 3000. Para rodar os dois, mude a do container no `.env`:
-
-```bash
-JARVIS_PORTA=3100
-```
-
-e suba de novo com `docker compose up -d`. O container passa a responder em <http://localhost:3100>.
-
 ## O que fica protegido
 
-- O vault é montado só para leitura.
-- O sistema de arquivos do container também é só leitura, e o app roda com um usuário sem privilégios.
-- A porta fica presa em `127.0.0.1`: só o próprio notebook acessa. O acesso pelo celular vem com o Tailscale.
+- As portas do app e do banco ficam presas em `127.0.0.1`: só o próprio notebook acessa. O acesso pelo celular vem com o Tailscale.
+- O app roda com um usuário sem privilégios, e o sistema de arquivos do container é só leitura.
+- As Server Actions do Next conferem se o pedido veio da própria página.
 - O `.env` não entra na imagem (`.dockerignore`).
 
 ## Se algo der errado
 
-- **`required variable SECOND_BRAIN_PATH is missing a value`:** falta o `.env` ou a linha do `SECOND_BRAIN_PATH` nele.
-- **`bind source path does not exist`:** o caminho do `.env` não existe. Confira com `ls ~/code/second-brain`.
-- **O STATUS fica em "unhealthy":** o servidor subiu, mas não achou o `tarefas.md` na pasta. Veja o motivo em `docker compose logs app` ou abra a página, que diz onde procurou.
-- **`port is already allocated`:** o `npm run dev` (ou outro programa) está na porta 3000. Pare o outro ou use o `JARVIS_PORTA`.
+- **`required variable POSTGRES_PASSWORD is missing a value`:** falta o `.env` ou a linha da senha nele.
+- **O app não sobe e o `migrar` aparece com erro:** veja `docker compose logs migrar`. O mais comum é a senha do `.env` ter mudado depois de o banco ser criado: o Postgres guarda a senha da primeira vez. Volte a senha antiga, ou troque-a dentro do banco com `ALTER USER jarvis PASSWORD '...'`.
+- **"Não deu para falar com o banco" na tela:** o `db` não está no ar (`docker compose ps`) ou, no `npm run dev`, a `DATABASE_URL` aponta para a porta errada.
+- **`port is already allocated` na 5432:** já existe outro Postgres no notebook. Use `JARVIS_DB_PORTA=5433` no `.env` e troque a porta na `DATABASE_URL`.
+- **`port is already allocated` na 3000:** o `npm run dev` (ou outro programa) está na porta. Pare o outro ou use o `JARVIS_PORTA`.
 - **O navegador do Windows não abre:** tente <http://127.0.0.1:3000>.
 - **O caminho funciona no WSL, mas o Docker não acha:** rode o `docker compose` pelo terminal do WSL, não pelo PowerShell. No Docker Desktop, confira se a integração com a sua distribuição está ligada em Settings → Resources → WSL integration.

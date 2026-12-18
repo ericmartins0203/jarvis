@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { caminhoDoArquivo, resolverDatasDaDemo } from "./fonte";
+import { caminhoDoArquivo, resolverDatasDaDemo } from "./arquivo";
 import { lerTarefas } from "./parser";
 
 describe("caminhoDoArquivo", () => {
