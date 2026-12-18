@@ -1,19 +1,22 @@
 # JARVIS — notas para o agente
 
-App local (Next.js 16) do assistente pessoal do Eric. Lê o second brain, um repo privado separado, pelo caminho em `SECOND_BRAIN_PATH`.
+App (Next.js 16) do assistente pessoal do Eric. As tarefas moram num Postgres (Prisma 7); o second brain é um repo privado separado, que o importador lê pelo caminho em `SECOND_BRAIN_PATH`.
 
 ## Regras
 
 - **Repo público.** Nada de dado pessoal aqui: nenhuma tarefa, nome de cliente, e-mail ou valor reais em código, teste, fixture, screenshot ou commit. Teste e demo usam dados fictícios (`fixtures/demo/`).
-- **O vault é só leitura** por enquanto. Quem escreve no `tarefas.md` é a skill `tarefas` do vault. Escrita vinda do app vai passar por "ações pendentes" com aprovação (roadmap, Etapa 1).
-- **Formato das tarefas:** o da skill `tarefas` do vault (inline fields do Dataview). Se o formato mudar lá, atualize `src/lib/tarefas/parser.ts` e os testes.
-- **Datas** são strings `AAAA-MM-DD`; "hoje" sai de `hojeNoFuso()` (America/Sao_Paulo). Não use `new Date()` para comparar dias.
+- **Tarefas são estado, não conhecimento:** ficam no banco, não no vault. O vault continua só leitura para o app; o `npm run importar` só lê o `tarefas.md`.
+- **Toda gravação passa pelo `Repositorio`** (`src/lib/tarefas/repositorio.ts`), que grava a tarefa e a linha de `mudancas` na mesma transação. As regras (validar, adiar, concluir) são funções puras em `regras.ts`; banco e demo usam as mesmas.
+- **Server Actions validam de novo no servidor** (`src/app/tarefas/acoes.ts`). Nada do navegador é confiável.
+- **Datas** são strings `AAAA-MM-DD` e horas `HH:MM`; "hoje" sai de `hoje()`/`hojeNoFuso()` (America/Sao_Paulo). Não use `new Date()` para comparar dias. No banco, `date` e `time` sem fuso; as conversões estão em `repositorio-banco.ts` (`paraDate`, `paraTime`) e usam só a parte UTC.
+- **Migrações:** edite `prisma/schema.prisma` e gere com `npx prisma migrate dev`. Regras que o Prisma não descreve (CHECK) vão escritas à mão no SQL da migração. O CI confere se as migrações batem com o schema.
+- **Formato do tarefas.md:** o da skill `tarefas` do vault (inline fields do Dataview). Se mudar lá, atualize `src/lib/tarefas/parser.ts` e os testes.
 - Código, UI e commits em português; commits no formato `tipo(escopo): resumo`.
-- Next.js 16 mudou APIs (ex.: `searchParams` é Promise, `connection()` no lugar de `unstable_noStore`). Antes de usar uma API do Next, confira a documentação em `node_modules/next/dist/docs/`.
+- Next.js 16 mudou APIs (ex.: `searchParams` é Promise, `connection()` no lugar de `unstable_noStore`, `refresh()` de `next/cache` nas Server Actions). Antes de usar uma API do Next, confira a documentação em `node_modules/next/dist/docs/`.
 
 ## Antes de abrir PR
 
-`npm test && npm run typecheck && npm run build`.
+`npm test && npm run typecheck && npm run build`. Para os testes do banco, `DATABASE_URL_TESTE` apontando para um banco descartável.
 
 ## Material para posts
 
