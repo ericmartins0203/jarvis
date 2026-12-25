@@ -9,3 +9,6 @@ coverage/
 .DS_Store
 # Nunca commitar dados reais do second brain neste repo público
 vault/
+
+# Cliente do Prisma (gerado no npm install)
+src/generated/

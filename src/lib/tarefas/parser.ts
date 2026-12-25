@@ -4,36 +4,22 @@
 //   - [x] O que foi feito [prazo:: 2026-11-25] [feito:: 2026-11-25]
 //
 // Os campos `[campo:: valor]` são inline fields do Dataview. Só o texto é
-// obrigatório. Este módulo só lê: quem escreve no tarefas.md é a skill.
+// obrigatório. Desde que as tarefas foram para o banco, este módulo serve ao
+// importador e à demo; ele só lê.
 
-import { ehDataValida } from "./datas";
+import { ehDataValida, ehHoraValida } from "./datas";
+import type { Tarefa } from "./tipos";
 
-export type Prioridade = "alta" | "media" | "baixa";
+export type { Prioridade, Tarefa } from "./tipos";
 
-export interface Tarefa {
-  /** Estável enquanto a linha não muda de lugar: "L22". */
-  id: string;
-  /** Linha no arquivo, começando em 1. */
+/** Uma tarefa do arquivo, com a linha de onde veio. */
+export interface TarefaDoArquivo extends Tarefa {
+  /** Linha no arquivo, começando em 1. O id é "L" + linha. */
   linha: number;
-  texto: string;
-  feita: boolean;
-  prazo?: string;
-  prio: Prioridade;
-  projeto?: string;
-  /** Estimativa como foi escrita ("2h30"). */
-  est?: string;
-  /** Estimativa em minutos, quando deu para entender. */
-  estMin?: number;
-  adiada: number;
-  feito?: string;
-  /** Campos que o formato não conhece, preservados como vieram. */
-  extras: Record<string, string>;
-  /** O que não deu para entender na linha. */
-  avisos: string[];
 }
 
 export interface ArquivoDeTarefas {
-  tarefas: Tarefa[];
+  tarefas: TarefaDoArquivo[];
   /** `atualizado:` do frontmatter, se houver. */
   atualizado?: string;
 }
@@ -87,11 +73,13 @@ function lerFrontmatter(md: string): { corpo: string; dados: Record<string, stri
   return { corpo: apagarMantendoLinhas(m[0]) + md.slice(m[0].length), dados };
 }
 
-export function lerLinha(conteudo: string, linha: number, feita: boolean): Tarefa {
-  const tarefa: Tarefa = {
+export function lerLinha(conteudo: string, linha: number, feita: boolean): TarefaDoArquivo {
+  const tarefa: TarefaDoArquivo = {
     id: `L${linha}`,
     linha,
+    ordem: linha,
     texto: "",
+    status: feita ? "feita" : "a_fazer",
     feita,
     prio: "media",
     adiada: 0,
@@ -107,6 +95,10 @@ export function lerLinha(conteudo: string, linha: number, feita: boolean): Taref
       case "feito":
         if (ehDataValida(valor)) tarefa[chave] = valor;
         else tarefa.avisos.push(`${chave} "${valor}" não é uma data AAAA-MM-DD`);
+        break;
+      case "hora":
+        if (ehHoraValida(valor)) tarefa.hora = valor;
+        else tarefa.avisos.push(`hora "${valor}" não é um horário HH:MM`);
         break;
       case "prio": {
         const p = semAcento(valor.toLowerCase());
@@ -135,6 +127,11 @@ export function lerLinha(conteudo: string, linha: number, feita: boolean): Taref
     }
   }
 
+  if (tarefa.hora && !tarefa.prazo) {
+    tarefa.avisos.push("hora sem prazo: o horário foi ignorado");
+    delete tarefa.hora;
+  }
+
   tarefa.texto = conteudo
     .replace(CAMPO, " ")
     .replace(WIKILINK, (_, alvo: string, apelido?: string) => apelido ?? alvo)
@@ -149,7 +146,7 @@ export function lerTarefas(markdown: string): ArquivoDeTarefas {
   // O comentário do topo do arquivo traz uma linha de exemplo que não é tarefa.
   const semComentarios = corpo.replace(/<!--[\s\S]*?-->/g, apagarMantendoLinhas);
 
-  const tarefas: Tarefa[] = [];
+  const tarefas: TarefaDoArquivo[] = [];
   let dentroDeCodigo = false;
   semComentarios.split(/\r?\n/).forEach((texto, i) => {
     if (/^\s*(```|~~~)/.test(texto)) dentroDeCodigo = !dentroDeCodigo;

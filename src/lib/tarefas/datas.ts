@@ -19,6 +19,22 @@ export function ehDataValida(valor: string): boolean {
   );
 }
 
+/** "09:30", "23:59". Sem segundos. */
+export function ehHoraValida(valor: string): boolean {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(valor);
+}
+
+/** "09:30" → 570. */
+export function minutosDaHora(hora: string): number {
+  const [h, m] = hora.split(":").map(Number);
+  return h * 60 + m;
+}
+
+/** 570 → "09:30". */
+export function horaDosMinutos(min: number): string {
+  return `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+}
+
 export function hojeNoFuso(fuso: string = FUSO_PADRAO, agora: Date = new Date()): string {
   // en-CA formata como AAAA-MM-DD.
   return new Intl.DateTimeFormat("en-CA", {

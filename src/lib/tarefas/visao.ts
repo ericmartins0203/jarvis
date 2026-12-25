@@ -2,7 +2,7 @@
 // dia de hoje, devolvem dados prontos para desenhar.
 
 import { diasEntre, inicioDaSemana, somarDias } from "./datas";
-import type { Prioridade, Tarefa } from "./parser";
+import type { Prioridade, Tarefa } from "./tipos";
 
 export type Grupo = "atrasadas" | "hoje" | "amanha" | "proximos" | "depois" | "sem-prazo";
 
@@ -17,7 +17,10 @@ export const GRUPOS: { id: Grupo; titulo: string }[] = [
 
 const PESO_PRIO: Record<Prioridade, number> = { alta: 0, media: 1, baixa: 2 };
 
-/** A ordem da skill: prazo mais antigo primeiro, sem prazo no fim; no mesmo dia, alta → baixa. */
+/**
+ * A ordem da skill: prazo mais antigo primeiro, sem prazo no fim. No mesmo
+ * dia, as com horário vêm primeiro, pela hora; depois, alta → baixa.
+ */
 export function ordenar(tarefas: Tarefa[]): Tarefa[] {
   return [...tarefas].sort((a, b) => {
     if (a.prazo !== b.prazo) {
@@ -25,7 +28,12 @@ export function ordenar(tarefas: Tarefa[]): Tarefa[] {
       if (!b.prazo) return -1;
       return a.prazo < b.prazo ? -1 : 1;
     }
-    return PESO_PRIO[a.prio] - PESO_PRIO[b.prio] || a.linha - b.linha;
+    if (a.hora !== b.hora) {
+      if (!a.hora) return 1;
+      if (!b.hora) return -1;
+      return a.hora < b.hora ? -1 : 1;
+    }
+    return PESO_PRIO[a.prio] - PESO_PRIO[b.prio] || a.ordem - b.ordem;
   });
 }
 
@@ -54,7 +62,7 @@ export function somaEst(tarefas: Tarefa[]): number {
 export function concluidasRecentes(tarefas: Tarefa[], hoje: string, dias = 30): Tarefa[] {
   return tarefas
     .filter((t) => t.feita && (!t.feito || diasEntre(t.feito, hoje) <= dias))
-    .sort((a, b) => (b.feito ?? "").localeCompare(a.feito ?? "") || a.linha - b.linha);
+    .sort((a, b) => (b.feito ?? "").localeCompare(a.feito ?? "") || a.ordem - b.ordem);
 }
 
 export interface Resumo {
