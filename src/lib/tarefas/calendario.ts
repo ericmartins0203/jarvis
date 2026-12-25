@@ -1,6 +1,7 @@
 // As contas do calendário: a grade do mês, onde cada bloco cai na semana e
 // em que horário uma tarefa solta foi parar. Tudo puro, sem tela.
 
+import type { ParteDeEvento } from "../agenda/dia";
 import { diaDaSemana, diasEntre, horaDosMinutos, inicioDaSemana, minutosDaHora, somarDias } from "./datas";
 import type { Tarefa } from "./tipos";
 import { ordenar } from "./visao";
@@ -44,8 +45,7 @@ export function tarefasDoDia(tarefas: Tarefa[], data: string): Tarefa[] {
   return [...comHora, ...semHora, ...tarefas.filter((t) => t.feita && t.feito === data)];
 }
 
-export interface Bloco {
-  tarefa: Tarefa;
+interface Lugar {
   /** Minutos desde a meia-noite. */
   inicio: number;
   fim: number;
@@ -54,11 +54,44 @@ export interface Bloco {
   colunas: number;
 }
 
+export interface Bloco extends Lugar {
+  tarefa: Tarefa;
+}
+
+export interface BlocoDeAgenda extends Lugar {
+  parte: ParteDeEvento;
+}
+
+/** Cada grupo encadeado por sobreposição divide a largura por igual. */
+function distribuir(lugares: Lugar[]) {
+  const emOrdem = [...lugares].sort((a, b) => a.inicio - b.inicio || b.fim - a.fim);
+  let grupo: Lugar[] = [];
+  let fimDoGrupo = -1;
+  const fechar = () => {
+    const colunas = Math.max(0, ...grupo.map((b) => b.coluna)) + 1;
+    for (const b of grupo) b.colunas = colunas;
+    grupo = [];
+  };
+  for (const b of emOrdem) {
+    if (b.inicio >= fimDoGrupo) fechar();
+    const ocupadas = new Set(grupo.filter((o) => o.fim > b.inicio).map((o) => o.coluna));
+    while (ocupadas.has(b.coluna)) b.coluna++;
+    grupo.push(b);
+    fimDoGrupo = Math.max(fimDoGrupo, b.fim);
+  }
+  fechar();
+}
+
 /**
  * Separa o dia em blocos com horário e tarefas sem horário. Feita fica no
  * horário dela só se foi concluída no próprio dia; senão, vai para o topo.
+ * Os compromissos da agenda (`partes`) dividem a largura com as tarefas.
  */
-export function montarDia(tarefas: Tarefa[], data: string): { blocos: Bloco[]; semHora: Tarefa[] } {
+export function montarDia(
+  tarefas: Tarefa[],
+  data: string,
+  partes: ParteDeEvento[] = [],
+): { blocos: Bloco[]; compromissos: BlocoDeAgenda[]; semHora: Tarefa[] } {
   const doDia = tarefasDoDia(tarefas, data);
   const temLugar = (t: Tarefa) => Boolean(t.hora) && t.prazo === data;
   const blocos = doDia.filter(temLugar).map((tarefa): Bloco => {
@@ -67,25 +100,13 @@ export function montarDia(tarefas: Tarefa[], data: string): { blocos: Bloco[]; s
     return { tarefa, inicio, fim, coluna: 0, colunas: 1 };
   });
   blocos.sort((a, b) => a.inicio - b.inicio || b.fim - a.fim);
+  const compromissos = partes.map((parte): BlocoDeAgenda => {
+    const fim = Math.min(DIA_MIN, Math.max(parte.fim, parte.inicio + MINIMO_VISIVEL));
+    return { parte, inicio: parte.inicio, fim, coluna: 0, colunas: 1 };
+  });
+  distribuir([...blocos, ...compromissos]);
 
-  // Cada grupo de blocos encadeados por sobreposição divide a largura por igual.
-  let grupo: Bloco[] = [];
-  let fimDoGrupo = -1;
-  const fechar = () => {
-    const colunas = Math.max(0, ...grupo.map((b) => b.coluna)) + 1;
-    for (const b of grupo) b.colunas = colunas;
-    grupo = [];
-  };
-  for (const b of blocos) {
-    if (b.inicio >= fimDoGrupo) fechar();
-    const ocupadas = new Set(grupo.filter((o) => o.fim > b.inicio).map((o) => o.coluna));
-    while (ocupadas.has(b.coluna)) b.coluna++;
-    grupo.push(b);
-    fimDoGrupo = Math.max(fimDoGrupo, b.fim);
-  }
-  fechar();
-
-  return { blocos, semHora: doDia.filter((t) => !temLugar(t)) };
+  return { blocos, compromissos, semHora: doDia.filter((t) => !temLugar(t)) };
 }
 
 /** De minutos soltos (posição do mouse) para um horário válido, no passo de 15 min. */

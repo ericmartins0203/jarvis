@@ -75,3 +75,16 @@ model Mudanca {
   @@index([tarefaId, em])
   @@map("mudancas")
 }
+
+/// A conexão com o Google Agenda: no máximo uma linha (o CHECK está na
+/// migração). Só o token, cifrado; nenhum evento vem para o banco.
+model ConexaoGoogle {
+  id           Int       @id @default(1)
+  tokenCifrado String    @map("token_cifrado")
+  escopos      String[]
+  conectadaEm  DateTime  @map("conectada_em") @db.Timestamptz(3)
+  /// O Google recusou o token: precisa reconectar.
+  expiradaEm   DateTime? @map("expirada_em") @db.Timestamptz(3)
+
+  @@map("conexao_google")
+}
