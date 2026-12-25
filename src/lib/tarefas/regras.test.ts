@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { aplicar, concluida, movida, paraTarefa, reaberta, validar } from "./regras";
+import { alterada, AlteracaoInvalida, aplicar, concluida, movida, paraTarefa, reaberta, validar } from "./regras";
+import { TarefaMudou } from "./repositorio";
 import { RepositorioEmMemoria } from "./repositorio-memoria";
 import type { DadosTarefa } from "./tipos";
 
@@ -103,5 +104,38 @@ describe("RepositorioEmMemoria", () => {
     const recente = paraTarefa("r", 2, { ...base, status: "feita", feito: "2026-12-01", adiada: 0 });
     const repo = new RepositorioEmMemoria([velha, recente]);
     expect((await repo.listar(HOJE)).map((t) => t.id)).toEqual(["r"]);
+  });
+});
+
+describe("alterada", () => {
+  const t = paraTarefa("1", 1, aplicar(undefined, { ...base, prazo: "2026-12-10", hora: "09:00", estMin: 90, projeto: "demo" }, HOJE));
+
+  it("muda só o que veio e null limpa", () => {
+    expect(alterada(t, { texto: "Outro", est: null }, HOJE)).toMatchObject({
+      texto: "Outro", prazo: "2026-12-10", hora: "09:00", estMin: undefined, projeto: "demo", adiada: 0,
+    });
+  });
+
+  it("sem dia, some também o horário; horário novo sem dia é erro", () => {
+    expect(alterada(t, { prazo: null }, HOJE)).toMatchObject({ prazo: undefined, hora: undefined });
+    expect(() => alterada(t, { prazo: null, hora: "10:00" }, HOJE)).toThrow(AlteracaoInvalida);
+  });
+
+  it("prazo novo no passado é recusado; o atrasado pode ficar; para frente conta como adiar", () => {
+    expect(() => alterada(t, { prazo: "2026-12-17" }, HOJE)).toThrow(AlteracaoInvalida);
+    expect(alterada(t, { prazo: "2026-12-10", prio: "alta" }, HOJE)).toMatchObject({ prio: "alta", adiada: 0 });
+    expect(alterada(t, { prazo: HOJE }, HOJE)).toMatchObject({ prazo: HOJE, adiada: 1 });
+  });
+});
+
+describe("versão", () => {
+  it("na memória, a versão velha não grava e leva o estado atual", async () => {
+    const repo = new RepositorioEmMemoria();
+    const lida = await repo.criar(base, HOJE);
+    const atual = await repo.editar(lida.id, { ...base, texto: "Mudou" }, HOJE, lida.versao);
+    const erro = await repo.concluir(lida.id, HOJE, lida.versao).catch((e) => e);
+    expect(erro).toBeInstanceOf(TarefaMudou);
+    expect(erro.atual).toEqual(atual);
+    expect(await repo.concluir(lida.id, HOJE)).toMatchObject({ texto: "Mudou", feita: true });
   });
 });

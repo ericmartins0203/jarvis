@@ -4,7 +4,7 @@
 
 import { ehDataValida, ehHoraValida } from "./datas";
 import { formatarMinutos, lerEstimativa } from "./parser";
-import { PRIORIDADES, STATUS, type DadosTarefa, type Prioridade, type Status, type Tarefa } from "./tipos";
+import { PRIORIDADES, STATUS, type Alteracao, type DadosTarefa, type Prioridade, type Status, type Tarefa } from "./tipos";
 
 /** Os campos do formulário, como chegam (texto puro). */
 export interface Entrada {
@@ -112,6 +112,40 @@ export function reaberta(t: Tarefa, hoje: string): Estado {
 /** Muda só o dia e o horário (arrastar no calendário). */
 export function movida(t: Tarefa, prazo: string | undefined, hora: string | undefined, hoje: string): Estado {
   return aplicar(t, { ...dadosDe(t), prazo, hora }, hoje);
+}
+
+/** Uma mudança parcial que, somada à tarefa, não passa na validação. */
+export class AlteracaoInvalida extends Error {
+  constructor(readonly erros: Erros) {
+    super("Alteração inválida.");
+    this.name = "AlteracaoInvalida";
+  }
+}
+
+export const PRAZO_NO_PASSADO = "Esse dia já passou.";
+
+/**
+ * Mescla uma mudança parcial na tarefa e valida o resultado como o formulário.
+ * Tirar o dia tira também o horário. Um prazo novo não pode estar no passado;
+ * o que já estava atrasado pode continuar.
+ */
+export function alterada(t: Tarefa, a: Alteracao, hoje: string): Estado {
+  const campo = (novo: string | null | undefined, atual: string | undefined) => (novo === undefined ? atual : (novo ?? undefined));
+  const prazo = campo(a.prazo, t.prazo);
+  const v = validar({
+    texto: a.texto ?? t.texto,
+    prazo,
+    hora: campo(a.hora, prazo ? t.hora : undefined),
+    est: campo(a.est, t.estMin?.toString()),
+    prio: a.prio ?? t.prio,
+    projeto: campo(a.projeto, t.projeto),
+    status: a.status ?? t.status,
+  });
+  if (!v.ok) throw new AlteracaoInvalida(v.erros);
+  if (v.dados.prazo && v.dados.prazo !== t.prazo && v.dados.prazo < hoje) {
+    throw new AlteracaoInvalida({ prazo: PRAZO_NO_PASSADO });
+  }
+  return aplicar(t, v.dados, hoje);
 }
 
 /** Monta a Tarefa que as telas usam a partir do estado gravado. */

@@ -4,6 +4,7 @@
 
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { banco } from "@/lib/banco";
+import { TarefaMudou } from "./repositorio";
 import { RepositorioNoBanco } from "./repositorio-banco";
 import type { DadosTarefa } from "./tipos";
 
@@ -66,6 +67,21 @@ describe.skipIf(!URL)("RepositorioNoBanco", () => {
   it("id que não existe vira TarefaNaoEncontrada", async () => {
     await expect(repo.concluir("00000000-0000-7000-8000-000000000000", HOJE)).rejects.toThrow("não encontrada");
     await expect(repo.apagar("nem-e-uuid")).rejects.toThrow("não encontrada");
+  });
+
+  it("versão velha não grava nem deixa histórico; duas ao mesmo tempo, só uma passa", async () => {
+    const lida = await repo.criar(base, HOJE);
+    const tentativas = await Promise.allSettled([
+      repo.alterar(lida.id, { texto: "A" }, HOJE, lida.versao),
+      repo.alterar(lida.id, { texto: "B" }, HOJE, lida.versao),
+    ]);
+    expect(tentativas.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    const [atual] = await repo.listar(HOJE);
+    const erro = await repo.concluir(lida.id, HOJE, lida.versao).catch((e) => e);
+    expect(erro).toBeInstanceOf(TarefaMudou);
+    expect(erro.atual).toEqual(atual);
+    expect(await db.mudanca.count()).toBe(2);
+    expect(await repo.concluir(lida.id, HOJE, atual.versao)).toMatchObject({ feita: true });
   });
 
   it("o banco recusa horário sem dia, mesmo fora da tela", async () => {
