@@ -26,6 +26,8 @@ Assistente pessoal que roda no meu notebook (e, depois, numa VPS), ao lado do me
 
 `GET /api/tarefas` devolve o mesmo em JSON.
 
+**Claude** (opcional): um servidor MCP local deixa o Claude ler e escrever as tarefas, sem poder apagar. Passo a passo em [docs/mcp.md](docs/mcp.md).
+
 O `npm run importar` traz as tarefas do `tarefas.md` do vault para o banco (veja [docs/local.md](docs/local.md#importar-o-tarefasmd)).
 
 ## Rodar no notebook
@@ -78,6 +80,7 @@ Eles apagam as tabelas antes de cada teste. Use um banco só para isso, nunca o 
 |---|---|
 | `POSTGRES_PASSWORD` | Senha do Postgres (só letras e números). |
 | `DATABASE_URL` | Onde o app fora do Docker e o importador acham o banco. |
+| `MCP_DB_PASSWORD` | Senha do usuário restrito do servidor MCP, opcional. Veja [docs/mcp.md](docs/mcp.md). |
 | `SECOND_BRAIN_PATH` | Pasta do vault. Só o importador usa. Aceita `~`. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Credenciais do Google Agenda, opcionais. Veja [docs/google-agenda.md](docs/google-agenda.md). |
 | `JARVIS_URL` | O endereço em que você abre o JARVIS, para a volta do Google. Padrão: `http://localhost:3000`. |
