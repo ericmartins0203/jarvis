@@ -11,8 +11,18 @@ const hora = (d: Partial<Hora> = {}): Hora => ({ id: "1", versao: "v1", data: "2
 describe("lançamento manual", () => {
   const entrada = { data: HOJE, projeto: "site", duracao: "1h30" };
   it("lê a duração como se escreve", () => {
-    expect(["1h30", "45m", "90", "2h", "1,5h", " 1H05 "].map(lerDuracao)).toEqual([90, 45, 90, 120, 90, 65]);
-    expect(["", "abc", "1:30", "-10", "99999999999999999999"].map(lerDuracao)).toEqual(Array(5).fill(undefined));
+    expect(["1h30", "45m", "90m", "2h", "1,5h", " 1H 05 ", "0"].map(lerDuracao)).toEqual([90, 45, 90, 120, 90, 65, 0].map((min) => ({ min })));
+    for (const t of ["abc", "1:30", "-10", "99999999999999999999", "99999999999999999999h"]) expect(lerDuracao(t)).toEqual({ erro: "Use 45m, 1h ou 1h30." });
+    expect(lerDuracao("  ")).toEqual({ erro: "Diga quanto tempo." });
+  });
+  it("não adivinha: sem unidade ou com minutos demais, pergunta", () => {
+    expect(["2", "24", "90", "1h90", "1h60m"].map(lerDuracao)).toEqual([
+      { erro: "Faltou a unidade: 2h ou 2m?" },
+      { erro: "Faltou a unidade: 24h ou 24m?" },
+      { erro: "Faltou a unidade: 90m?" },
+      { erro: "Os minutos vão até 59. Seria 2h30?" },
+      { erro: "Os minutos vão até 59. Seria 2h?" },
+    ]);
   });
   it("aceita o válido e limpa o texto", () => {
     expect(validar({ ...entrada, projeto: " site\u200b  novo ", nota: "  " }, HOJE)).toEqual({
@@ -29,7 +39,7 @@ describe("lançamento manual", () => {
     expect(erros({ data: "2026-02-30" })).toEqual(["data"]);
     expect(erros({ projeto: " \u200b" })).toEqual(["projeto"]);
     expect(erros({ projeto: "x".repeat(121) })).toEqual(["projeto"]);
-    for (const duracao of ["0", "24h01", "x", undefined]) expect(erros({ duracao })).toEqual(["duracao"]);
+    for (const duracao of ["0", "0m", "24h01", "2", "1h90", "x", undefined]) expect(erros({ duracao })).toEqual(["duracao"]);
     expect(erros({ nota: "x".repeat(201) })).toEqual(["nota"]);
     expect(erros({ duracao: "24h" })).toEqual([]);
   });
@@ -50,7 +60,11 @@ describe("cronômetro", () => {
   });
   it("menos de 1 minuto não grava linha", () => {
     expect(parada(c, Date.parse(c.inicio) + 59_999, FUSO)).toEqual({ tipo: "gravar", linhas: [] });
-    expect(parada(c, Date.parse(c.inicio) - 5_000, FUSO)).toEqual({ tipo: "gravar", linhas: [] });
+    expect(parada(c, Date.parse(c.inicio), FUSO)).toEqual({ tipo: "gravar", linhas: [] });
+  });
+  it("com o relógio antes do começo, não dá por encerrado", () => {
+    expect(parada(c, Date.parse(c.inicio) - 1, FUSO)).toEqual({ tipo: "relogio" });
+    expect(parada(c, Date.parse(c.inicio) - 3_600_000, FUSO, 20)).toEqual({ tipo: "relogio" });
   });
   it("com mais de 12 h, pede para conferir; o corrigido conta do começo", () => {
     const depois = Date.parse(c.inicio) + 13 * 3_600_000;

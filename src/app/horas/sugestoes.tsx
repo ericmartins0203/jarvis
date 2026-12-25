@@ -1,104 +1,88 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
-import type { Decisao, Registrado, Sugestao } from "@/lib/horas/tipos";
-import { lerDuracao, MINUTOS_DO_DIA } from "@/lib/horas/regras";
+import { useId, useRef, useState } from "react";
+import type { Decisao, Hora, Registrado, Sugestao } from "@/lib/horas/tipos";
+import { lerDuracaoDoDia, lugar } from "@/lib/horas/regras";
+import { manterNoLugar } from "@/lib/horas/visao";
 import { dataPorExtenso } from "@/lib/tarefas/datas";
 import { formatarMinutos } from "@/lib/tarefas/parser";
-import { decidir } from "./acoes";
+import { decidir, type Resposta } from "./acoes";
+import { Alternar, useFocoNoLugar } from "./duplo-clique";
 import type { Executar } from "./quadro";
 
-const discreto = "min-h-9 rounded-[4px] px-2 text-grafite hover:text-tinta disabled:opacity-60";
-const contorno = "min-h-9 rounded-[4px] border border-linha px-3 hover:border-grafite disabled:opacity-60";
-const cheio = "min-h-9 rounded-[4px] bg-tinta px-3 font-semibold text-fundo disabled:opacity-60";
+const discreto = "min-h-9 rounded-[4px] text-grafite hover:text-tinta disabled:opacity-60";
+const contorno = "min-h-9 rounded-[4px] border border-linha hover:border-grafite disabled:opacity-60";
+const cheio = "min-h-9 rounded-[4px] bg-tinta font-semibold text-fundo disabled:opacity-60";
+
+/** `depois` muda a tela no mesmo passo em que os dados novos chegam. */
+type Aplicar = (decisoes: Decisao[], depois: (r: Resposta) => void) => void;
 
 interface Props {
   sugestoes: Sugestao[];
+  decididas: Hora[];
   hojeAteAgora: Registrado[];
   ocupado: boolean;
   executar: Executar;
 }
 
-/** O que o registro sugere: cada dia encerrado espera confirmar, corrigir ou descartar. */
-export function Sugestoes({ sugestoes, hojeAteAgora, ocupado, executar }: Props) {
-  const secao = useRef<HTMLElement>(null);
-  const [confirmando, setConfirmando] = useState(false);
-  // A linha decidida some e o foco sumiria com ela: vai para a que tomou o lugar, ou para o título.
-  const foco = useRef<number | null>(null);
-  useEffect(() => {
-    const posicao = foco.current;
-    if (posicao === null) return;
-    foco.current = null;
-    if (document.activeElement && document.activeElement !== document.body) return;
-    const linhas = secao.current?.querySelectorAll<HTMLElement>("[data-sugestao]") ?? [];
-    const destino = linhas[Math.min(posicao, linhas.length - 1)]?.querySelector("button") ?? secao.current?.querySelector("h2");
-    destino?.focus({ preventScroll: true });
-  }, [sugestoes]);
+/**
+ * O que o registro sugere: cada dia encerrado espera confirmar, corrigir ou descartar.
+ * A linha decidida fica onde estava, com o resultado no lugar dos botões, até trocar
+ * de semana ou recarregar: nada sobe para debaixo do cursor.
+ */
+export function Sugestoes({ sugestoes, decididas, hojeAteAgora, ocupado, executar }: Props) {
+  const [lidas, setLidas] = useState(sugestoes);
+  const [linhas, setLinhas] = useState(sugestoes);
+  if (lidas !== sugestoes) {
+    setLidas(sugestoes);
+    setLinhas(manterNoLugar(linhas, sugestoes));
+  }
+  if (linhas.length === 0 && hojeAteAgora.length === 0) return null;
 
-  if (sugestoes.length === 0 && hojeAteAgora.length === 0) return null;
-
-  const aplicar = (decisoes: Decisao[], posicao: number) =>
-    executar(() => {
-      foco.current = posicao;
-      return decidir(decisoes);
-    });
-  // Onde já há horas lançadas, confirmar soma em dobro: só uma a uma, com o aviso à vista.
-  const livres = sugestoes.filter((s) => s.jaLancado === 0);
-  const deFora = sugestoes.length - livres.length;
-  const totalLivre = formatarMinutos(livres.reduce((t, s) => t + s.minutos, 0));
-  const dias = [...new Set(sugestoes.map((s) => s.data))];
+  const esperando = new Set(sugestoes.map(lugar));
+  const gravadas = new Map(decididas.map((h) => [lugar(h), h]));
+  // Um dia por vez, na ordem da tela: o que entrou depois ganha o próprio título, no fim.
+  const grupos: Sugestao[][] = [];
+  for (const s of linhas) {
+    if (grupos.at(-1)?.[0].data === s.data) grupos.at(-1)!.push(s);
+    else grupos.push([s]);
+  }
+  const aplicar: Aplicar = (decisoes, depois) => executar(() => decidir(decisoes), depois);
 
   return (
-    <section ref={secao} className="mt-10 max-w-[46rem]" aria-labelledby="sugestoes">
-      <div className="flex min-h-10 flex-wrap items-center gap-x-4 gap-y-2">
-        <h2 id="sugestoes" tabIndex={-1} className="text-[1.3125rem] font-bold tracking-[-0.01em] outline-none">
+    <section className="max-w-[46rem]" aria-labelledby="sugestoes">
+      <div className="flex items-baseline gap-3">
+        <h2 id="sugestoes" className="text-[1.3125rem] font-bold tracking-[-0.01em]">
           Sugestões
         </h2>
-        {livres.length > 1 && (
-          <div className="flex flex-wrap items-center gap-2 text-[0.875rem] sm:ml-auto">
-            {confirmando ? (
-              <>
-                <span>
-                  Confirmar {livres.length}, {totalLivre} no total?
-                  {deFora > 0 && ` ${deFora === 1 ? "Uma fica" : `${deFora} ficam`} de fora, por já ter horas no dia.`}
-                </span>
-                <button
-                  type="button"
-                  disabled={ocupado}
-                  onClick={async () => {
-                    await aplicar(livres.map((s) => ({ ...s, gravar: s.minutos })), 0);
-                    setConfirmando(false);
-                  }}
-                  className={cheio}
-                >
-                  Confirmar as {livres.length}
-                </button>
-                <button type="button" onClick={() => setConfirmando(false)} className={discreto}>
-                  Voltar
-                </button>
-              </>
-            ) : (
-              <button type="button" disabled={ocupado} onClick={() => setConfirmando(true)} className={contorno}>
-                Confirmar todas
-              </button>
-            )}
-          </div>
+        {linhas.length > 0 && (
+          <span className="text-[0.9375rem] whitespace-nowrap text-grafite">
+            {sugestoes.length === 0 ? "tudo decidido" : sugestoes.length === 1 ? "1 espera decisão" : `${sugestoes.length} esperam decisão`}
+          </span>
         )}
       </div>
 
-      {dias.map((dia) => (
-        <div key={dia} className="mt-3">
-          <h3 className="text-[0.875rem] text-grafite first-letter:uppercase">{dataPorExtenso(dia)}</h3>
+      {grupos.map((grupo) => (
+        <div key={lugar(grupo[0])} className="mt-3">
+          <h3 className="text-[0.875rem] text-grafite first-letter:uppercase">{dataPorExtenso(grupo[0].data)}</h3>
           <ul className="mt-1 divide-y divide-linha border-y border-linha">
-            {sugestoes.map((s, i) =>
-              s.data === dia ? <LinhaDeSugestao key={s.projeto} s={s} ocupado={ocupado} aoDecidir={(gravar) => aplicar([{ ...s, gravar }], i)} /> : null,
-            )}
+            {grupo.map((s) => (
+              <LinhaDeSugestao
+                key={lugar(s)}
+                s={s}
+                resultado={esperando.has(lugar(s)) ? undefined : oQueFoiFeito(s, gravadas.get(lugar(s)))}
+                ocupado={ocupado}
+                aplicar={aplicar}
+              />
+            ))}
           </ul>
         </div>
       ))}
 
+      <ConfirmarTodas sugestoes={sugestoes} ocupado={ocupado} aplicar={aplicar} />
+
       {hojeAteAgora.length > 0 && (
-        <div className="mt-3">
+        <div className="mt-5">
           <h3 className="text-[0.875rem] text-grafite">Hoje, até agora (dá para confirmar amanhã)</h3>
           <ul className="mt-1 divide-y divide-linha border-y border-linha text-[0.9375rem]">
             {hojeAteAgora.map((t) => (
@@ -114,85 +98,170 @@ export function Sugestoes({ sugestoes, hojeAteAgora, ocupado, executar }: Props)
   );
 }
 
-function LinhaDeSugestao({ s, ocupado, aoDecidir }: { s: Sugestao; ocupado: boolean; aoDecidir: (gravar: number) => Promise<unknown> }) {
+function oQueFoiFeito(s: Sugestao, h: Hora | undefined): string {
+  if (!h) return "Saiu do registro";
+  if (h.minutos === 0) return "Descartada";
+  return h.minutos === s.minutos ? "Confirmada" : `Corrigida para ${formatarMinutos(h.minutos)}`;
+}
+
+/** Botões, correção e resultado ocupam as mesmas três colunas: a linha não muda de tamanho nem de lugar. */
+function LinhaDeSugestao({ s, resultado, ocupado, aplicar }: {
+  s: Sugestao;
+  /** Já decidida: o que aconteceu com ela. */
+  resultado?: string;
+  ocupado: boolean;
+  aplicar: Aplicar;
+}) {
+  const [linha, focarNaLinha] = useFocoNoLugar<HTMLLIElement>();
+  const campo = useRef<HTMLInputElement>(null);
   const [corrigindo, setCorrigindo] = useState(false);
+  const [recusada, setRecusada] = useState(false);
   const [erro, setErro] = useState<string>();
-  const botaoCorrigir = useRef<HTMLButtonElement>(null);
   const id = useId();
   const nome = `${s.projeto}, ${dataPorExtenso(s.data)}`;
 
-  const fechar = () => {
-    setCorrigindo(false);
+  const abrirCorrecao = (abrir: boolean) => {
+    setCorrigindo(abrir);
     setErro(undefined);
-    requestAnimationFrame(() => botaoCorrigir.current?.focus());
   };
-  const salvar = async (texto: string) => {
-    const min = lerDuracao(texto);
-    if (min === undefined) return setErro("Use 45m, 1h ou 1h30.");
-    if (min <= 0) return setErro("Para tirar, use Descartar.");
-    if (min > MINUTOS_DO_DIA) return setErro("Um dia tem 24h.");
-    setErro(undefined);
-    await aoDecidir(min);
+  const enviar = (gravar: number) =>
+    aplicar([{ ...s, gravar }], (r) => {
+      abrirCorrecao(false);
+      setRecusada(!r.ok);
+      focarNaLinha();
+    });
+  const corrigir = () => {
+    const d = lerDuracaoDoDia(campo.current?.value ?? "");
+    // O mesmo tempo não passa: seria um duplo clique ou dois Enter em Corrigir.
+    if ("min" in d && d.min !== s.minutos) return enviar(d.min);
+    setErro("erro" in d ? d.erro : "É o mesmo tempo. Mude, ou volte e confirme.");
+    campo.current?.focus();
+    campo.current?.select();
   };
 
   return (
-    <li data-sugestao className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-[0.9375rem]">
-      <span className="min-w-0 flex-1 basis-[12rem] wrap-anywhere">
+    <li ref={linha} tabIndex={-1} data-sugestao className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2 text-[0.9375rem]">
+      <span className="min-w-0 flex-1 basis-[12rem] wrap-anywhere sm:pt-1.5">
         {s.projeto} <strong className="ml-1 whitespace-nowrap tabular-nums">~{formatarMinutos(s.minutos)}</strong>
         {s.jaLancado > 0 && (
-          <span className="block text-[0.8125rem] text-oxido">
+          <span className={`block text-[0.8125rem] ${resultado ? "text-grafite" : "text-oxido"}`}>
             Já há {formatarMinutos(s.jaLancado)} de cronômetro ou lançadas à mão nesse dia e projeto. Confirmar soma as duas.
           </span>
         )}
       </span>
-      {corrigindo ? (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void salvar(String(new FormData(e.currentTarget).get("duracao") ?? ""));
-          }}
-          onKeyDown={(e) => e.key === "Escape" && fechar()}
-          className="flex flex-wrap items-center gap-2 text-[0.875rem]"
-        >
-          <label htmlFor={id} className="text-grafite">
-            Foram<span className="sr-only"> em {nome}</span>
-          </label>
-          <input
-            id={id}
-            name="duracao"
-            defaultValue={formatarMinutos(s.minutos)}
-            autoFocus
-            onFocus={(e) => e.currentTarget.select()}
-            autoComplete="off"
-            aria-invalid={Boolean(erro)}
-            aria-describedby={erro ? `${id}-erro` : undefined}
-            className="min-h-9 w-20 rounded-[4px] border border-linha bg-superficie px-2"
-          />
-          <button type="submit" disabled={ocupado} className={cheio}>
-            Gravar
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          corrigir();
+        }}
+        onKeyDown={(e) => {
+          if (!corrigindo || e.key !== "Escape") return;
+          abrirCorrecao(false);
+          linha.current?.focus();
+        }}
+        className="grid w-full grid-cols-[6rem_5rem_5.5rem] items-center gap-1 text-[0.875rem] sm:w-auto"
+      >
+        {resultado ? (
+          <span className="col-span-3 flex min-h-9 items-center text-grafite sm:justify-end">{resultado}</span>
+        ) : recusada ? (
+          // O número pode ter mudado: o segundo clique não confirma o novo. No lugar de Corrigir, que não grava.
+          <button
+            type="button"
+            aria-label={`Rever ${nome}`}
+            onClick={() => {
+              setRecusada(false);
+              linha.current?.focus();
+            }}
+            className={`${contorno} col-start-2`}
+          >
+            Rever
           </button>
-          <button type="button" onClick={fechar} className={discreto}>
-            Voltar
-          </button>
-          {erro && (
-            <span id={`${id}-erro`} role="alert" className="basis-full text-[0.8125rem] text-oxido">
-              {erro}
-            </span>
-          )}
-        </form>
-      ) : (
-        <span className="-ml-2 flex items-center gap-1 text-[0.875rem] sm:ml-0">
-          <button type="button" disabled={ocupado} onClick={() => aoDecidir(s.minutos)} aria-label={`Confirmar ${nome}`} className={`${contorno} ml-2 font-semibold sm:ml-0`}>
-            Confirmar
-          </button>
-          <button ref={botaoCorrigir} type="button" disabled={ocupado} onClick={() => setCorrigindo(true)} aria-label={`Corrigir ${nome}`} className={discreto}>
-            Corrigir
-          </button>
-          <button type="button" disabled={ocupado} onClick={() => aoDecidir(0)} aria-label={`Descartar ${nome}`} className={discreto}>
-            Descartar
-          </button>
-        </span>
-      )}
+        ) : (
+          <>
+            {corrigindo ? (
+              <input
+                ref={campo}
+                aria-label={`Quanto tempo foi em ${nome}`}
+                defaultValue={formatarMinutos(s.minutos)}
+                autoFocus
+                onFocus={(e) => e.currentTarget.select()}
+                autoComplete="off"
+                aria-invalid={Boolean(erro)}
+                aria-describedby={erro ? `${id}-erro` : undefined}
+                className="min-h-9 w-full rounded-[4px] border border-linha bg-superficie px-2"
+              />
+            ) : (
+              <button type="button" disabled={ocupado} onClick={() => enviar(s.minutos)} aria-label={`Confirmar ${nome}`} className={`${contorno} font-semibold`}>
+                Confirmar
+              </button>
+            )}
+            <Alternar aberto={corrigindo} aoMudar={abrirCorrecao} disabled={ocupado} rotulo={`Corrigir ${nome}`} className={discreto}>
+              Corrigir
+            </Alternar>
+            {corrigindo ? (
+              <button key="gravar" type="submit" disabled={ocupado} className={cheio}>
+                Gravar
+              </button>
+            ) : (
+              <button key="descartar" type="button" disabled={ocupado} onClick={() => enviar(0)} aria-label={`Descartar ${nome}`} className={discreto}>
+                Descartar
+              </button>
+            )}
+            {erro && (
+              <span id={`${id}-erro`} role="alert" className="col-span-3 text-[0.8125rem] text-oxido sm:text-right">
+                {erro}
+              </span>
+            )}
+          </>
+        )}
+      </form>
     </li>
+  );
+}
+
+/** Fica depois da lista: abrir, confirmar e mostrar o resultado não mexem no que está acima. */
+function ConfirmarTodas({ sugestoes, ocupado, aplicar }: { sugestoes: Sugestao[]; ocupado: boolean; aplicar: Aplicar }) {
+  const [caixa, focarNaCaixa] = useFocoNoLugar<HTMLDivElement>();
+  const [aberto, setAberto] = useState(false);
+  // Onde já há horas lançadas, confirmar soma em dobro: só uma a uma, com o aviso à vista.
+  const livres = sugestoes.filter((s) => s.jaLancado === 0);
+  const agora = { n: livres.length, total: formatarMinutos(livres.reduce((t, s) => t + s.minutos, 0)), deFora: sugestoes.length - livres.length };
+  const [feito, setFeito] = useState<typeof agora>();
+  const pronto = feito && agora.n < 2 ? feito : undefined;
+  if (!pronto && agora.n < (aberto ? 1 : 2)) return null;
+
+  const { n, total, deFora } = pronto ?? agora;
+  const confirmar = () =>
+    aplicar(livres.map((s) => ({ ...s, gravar: s.minutos })), (r) => {
+      // Recusado, a pergunta fecha: os números podem ter mudado, e o segundo clique não confirma os novos.
+      setAberto(false);
+      if (r.ok) setFeito(agora);
+      focarNaCaixa();
+    });
+  return (
+    <div ref={caixa} tabIndex={-1} className="relative mt-3 text-[0.875rem]">
+      {/* Depois de confirmar, a pergunta continua ocupando o lugar dela, invisível. */}
+      <div className={`flex flex-wrap items-start gap-x-4 gap-y-2 ${pronto ? "invisible" : ""}`}>
+        <Alternar aberto={aberto || Boolean(pronto)} aoMudar={setAberto} disabled={ocupado} className={`${contorno} px-3`}>
+          Confirmar todas
+        </Alternar>
+        {(aberto || pronto) && (
+          <>
+            <p role="status" className="pt-[0.4375rem]">
+              Confirmar {n}, {total} no total?
+              {deFora > 0 && ` ${deFora === 1 ? "Uma fica" : `${deFora} ficam`} de fora, por já ter horas no dia.`}
+            </p>
+            <button type="button" disabled={ocupado} onClick={confirmar} className={`${cheio} px-3`}>
+              {n === 1 ? "Confirmar 1" : `Confirmar as ${n}`}
+            </button>
+          </>
+        )}
+      </div>
+      {pronto && (
+        <p className="absolute inset-x-0 top-0 flex min-h-9 items-center text-grafite">
+          {n === 1 ? "1 confirmada" : `${n} confirmadas`}, {total} no total.
+        </p>
+      )}
+    </div>
   );
 }

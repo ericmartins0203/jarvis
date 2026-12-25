@@ -8,10 +8,11 @@ import { FUSO_PADRAO as FUSO } from "../tarefas/datas";
 import {
   CronometroCorrendo,
   CronometroMudou,
+  DiaCheio,
   HoraMudou,
   HoraNaoEncontrada,
-  JaConfirmada,
   LancamentoMudou,
+  SomaEmDobro,
   type RepositorioDeHoras,
 } from "./repositorio";
 import { HorasNoBanco } from "./repositorio-banco";
@@ -48,6 +49,8 @@ for (const [nome, pular, criar] of casos) {
       const [antes] = await todas();
       expect(await repo.decidir([decisao(), decisao({ projeto: "app" })], agora)).toBe(1);
       expect(await todas()).toContainEqual(antes);
+      // O nome escrito de outro jeito é o mesmo projeto.
+      expect(await repo.decidir([decisao({ projeto: "Site" })], agora)).toBe(0);
     });
 
     it("descartar grava 0; apagar a decisão libera a sugestão", async () => {
@@ -59,7 +62,7 @@ for (const [nome, pular, criar] of casos) {
     });
 
     it("não decide nada se o tempo já lançado mudou", async () => {
-      await repo.criar(randomUUID(), { ...manual, projeto: "Site" }, 0);
+      await repo.criar(randomUUID(), { ...manual, projeto: "Site" }, null);
       await expect(repo.decidir([decisao({ projeto: "app" }), decisao()], agora)).rejects.toBeInstanceOf(LancamentoMudou);
       expect(await todas()).toHaveLength(1);
       expect(await repo.decidir([decisao({ jaLancado: 30 })], agora)).toBe(1);
@@ -68,33 +71,90 @@ for (const [nome, pular, criar] of casos) {
     it("lançar sobre uma sugestão confirmada pede ciência", async () => {
       await repo.decidir([decisao()], agora);
       const id = randomUUID();
-      const erro = await repo.criar(id, manual, 0).catch((e) => e);
-      expect(erro).toBeInstanceOf(JaConfirmada);
-      expect(erro.minutos).toBe(60);
-      await repo.criar(id, manual, 60);
+      const erro = await repo.criar(id, manual, null).catch((e) => e);
+      expect(erro).toBeInstanceOf(SomaEmDobro);
+      expect(erro).toMatchObject({ ja: { data: DIA, projeto: "site", minutos: 60 }, origem: "sugestao" });
+      await repo.criar(id, { ...manual, projeto: "Site" }, erro.ja);
       const outro = randomUUID();
-      await repo.criar(outro, { ...manual, data: "2026-12-23" }, 0);
+      await repo.criar(outro, { ...manual, data: "2026-12-23" }, null);
       const h = (await todas()).find((x) => x.id === outro)!;
-      await expect(repo.editar(outro, manual, h.versao, 0)).rejects.toBeInstanceOf(JaConfirmada);
-      await repo.editar(outro, { ...manual, data: "2026-12-23", minutos: 5 }, h.versao, 0);
+      await expect(repo.editar(outro, manual, h.versao, null, agora)).rejects.toBeInstanceOf(SomaEmDobro);
+      await repo.editar(outro, { ...manual, data: "2026-12-23", minutos: 5 }, h.versao, null, agora);
+    });
+
+    it("a ciência só vale para o dia, o projeto e o tempo que a pessoa viu", async () => {
+      await repo.decidir([decisao(), decisao({ projeto: "app" }), decisao({ data: "2026-12-23" })], agora);
+      const viu = { data: DIA, projeto: "site", minutos: 60 };
+      for (const d of [{ ...manual, projeto: "app" }, { ...manual, data: "2026-12-23" }]) {
+        await expect(repo.criar(randomUUID(), d, viu)).rejects.toBeInstanceOf(SomaEmDobro);
+      }
+      await expect(repo.criar(randomUUID(), manual, { ...viu, minutos: 59 })).rejects.toBeInstanceOf(SomaEmDobro);
+      await repo.criar(randomUUID(), manual, viu);
+      expect(await todas()).toHaveLength(4);
+    });
+
+    it("reabrir uma descartada onde já há horas pede ciência; mudar o tempo de uma confirmada, não", async () => {
+      await repo.criar(randomUUID(), manual, null);
+      await repo.decidir([decisao({ jaLancado: 30, gravar: 0 })], agora);
+      const daSugestao = async () => (await todas()).find((h) => h.origem === "sugestao")!;
+      const s = await daSugestao();
+      const erro = await repo.editar(s.id, { ...s, minutos: 60 }, s.versao, null, agora).catch((e) => e);
+      expect(erro).toBeInstanceOf(SomaEmDobro);
+      expect(erro).toMatchObject({ ja: { minutos: 30 }, origem: "lancamento" });
+      await repo.editar(s.id, { ...s, minutos: 60 }, s.versao, erro.ja, agora);
+      const aberta = await daSugestao();
+      expect(aberta.minutos).toBe(60);
+      await repo.editar(s.id, { ...aberta, minutos: 90 }, aberta.versao, null, agora);
+    });
+
+    it("o cronômetro que ainda corre também conta ao reabrir", async () => {
+      await repo.decidir([decisao({ gravar: 0 })], agora);
+      await repo.comecar("site", new Date("2026-12-24T23:00:00-03:00"));
+      const [s] = await todas();
+      const erro = await repo.editar(s.id, { ...s, minutos: 60 }, s.versao, null, agora).catch((e) => e);
+      expect(erro).toMatchObject({ ja: { minutos: 60 }, origem: "lancamento" });
+    });
+
+    it("nenhum dia passa de 24 h, somando os projetos; diminuir pode", async () => {
+      const id = randomUUID();
+      await repo.criar(id, { ...manual, projeto: "app", minutos: 1400 }, null);
+      const erro = await repo.criar(randomUUID(), { ...manual, minutos: 41 }, null).catch((e) => e);
+      expect(erro).toBeInstanceOf(DiaCheio);
+      expect(erro).toMatchObject({ data: DIA, total: 1441 });
+      // Todas ou nenhuma: a de outro dia também não entra.
+      await expect(repo.decidir([decisao({ data: "2026-12-23" }), decisao()], agora)).rejects.toBeInstanceOf(DiaCheio);
+      expect(await todas()).toHaveLength(1);
+      await repo.criar(randomUUID(), { ...manual, minutos: 40 }, null);
+      expect(await repo.decidir([decisao({ gravar: 0, jaLancado: 40 })], agora)).toBe(1);
+      const h = (await todas()).find((x) => x.id === id)!;
+      await expect(repo.editar(id, { ...h, minutos: 1401 }, h.versao, null, agora)).rejects.toBeInstanceOf(DiaCheio);
+      await repo.editar(id, { ...h, minutos: 1399 }, h.versao, null, agora);
+      // O cronômetro que não coube continua correndo.
+      await repo.comecar("site", new Date("2026-12-24T10:00:00-03:00"));
+      const c = (await repo.cronometro())!;
+      await expect(repo.parar(c.inicio, [{ ...manual, minutos: 2 }])).rejects.toBeInstanceOf(DiaCheio);
+      expect(await repo.cronometro()).toEqual(c);
+      await repo.parar(c.inicio, [{ ...manual, minutos: 1 }]);
     });
 
     it("o mesmo pedido repetido não duplica; com outro conteúdo, avisa", async () => {
       const id = randomUUID();
-      await Promise.all([repo.criar(id, manual, 0), repo.criar(id, manual, 0)]);
+      await Promise.all([repo.criar(id, manual, null), repo.criar(id, manual, null)]);
       expect(await todas()).toHaveLength(1);
-      await expect(repo.criar(id, { ...manual, minutos: 99 }, 0)).rejects.toBeInstanceOf(HoraMudou);
+      await expect(repo.criar(id, { ...manual, minutos: 99 }, null)).rejects.toBeInstanceOf(HoraMudou);
     });
 
     it("versão velha não edita nem apaga", async () => {
       const id = randomUUID();
-      await repo.criar(id, { ...manual, nota: "nota" }, 0);
+      await repo.criar(id, { ...manual, nota: "nota" }, null);
       const [h] = await todas();
-      const tentativas = await Promise.allSettled([1, 2].map((minutos) => repo.editar(id, { ...manual, minutos }, h.versao, 0)));
+      const tentativas = await Promise.allSettled([1, 2].map((minutos) => repo.editar(id, { ...manual, minutos }, h.versao, null, agora)));
       expect(contagem(tentativas)).toEqual(["fulfilled", "rejected"]);
       await expect(repo.apagar(id, h.versao)).rejects.toBeInstanceOf(HoraMudou);
       const [atual] = await todas();
-      expect(atual).toMatchObject({ minutos: 1, nota: undefined, origem: "manual" });
+      // Qual das duas chegou antes, tanto faz.
+      expect([1, 2]).toContain(atual.minutos);
+      expect(atual).toMatchObject({ nota: undefined, origem: "manual" });
       await repo.apagar(id, atual.versao);
       await expect(repo.apagar(id, atual.versao)).rejects.toBeInstanceOf(HoraNaoEncontrada);
     });

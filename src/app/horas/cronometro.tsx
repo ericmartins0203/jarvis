@@ -5,6 +5,7 @@ import type { Cronometro } from "@/lib/horas/tipos";
 import { hojeNoFuso, prazoRelativo } from "@/lib/tarefas/datas";
 import { formatarMinutos } from "@/lib/tarefas/parser";
 import { comecar, descartarCronometro, parar, type Resposta } from "./acoes";
+import { Alternar, useFocoNoLugar } from "./duplo-clique";
 import type { Executar } from "./quadro";
 
 const cheio = "min-h-10 rounded-[4px] bg-tinta px-4 font-semibold text-fundo disabled:opacity-60";
@@ -20,10 +21,18 @@ interface Props {
 }
 
 /** Um cronômetro por vez. Quem conta é o começo guardado no banco: a página pode fechar. */
-export function PainelDoCronometro({ cronometro, ...resto }: Props) {
+export function PainelDoCronometro({ cronometro, executar, ...resto }: Props) {
+  // Começar e parar trocam tudo aqui dentro, e o foco se perderia com o botão. Vai para o
+  // painel, não para o botão novo: senão dois Enter começariam e parariam.
+  const [painel, focarNoPainel] = useFocoNoLugar<HTMLElement>();
+  const comFoco: Executar = (acao, depois) =>
+    executar(acao, (r) => {
+      depois?.(r);
+      if (r.ok) focarNoPainel();
+    });
   return (
-    <section aria-label="Cronômetro" className="mt-6 rounded-[4px] border border-linha bg-superficie px-4 py-3">
-      {cronometro ? <Correndo key={cronometro.inicio} c={cronometro} {...resto} /> : <Parado {...resto} />}
+    <section ref={painel} tabIndex={-1} aria-label="Cronômetro" className="mt-6 rounded-[4px] border border-linha bg-superficie px-4 py-3">
+      {cronometro ? <Correndo key={cronometro.inicio} c={cronometro} executar={comFoco} {...resto} /> : <Parado executar={comFoco} {...resto} />}
     </section>
   );
 }
@@ -82,10 +91,7 @@ function Correndo({ c, hoje, fuso, ocupado, executar }: { c: Cronometro } & Omit
   const hora = new Intl.DateTimeFormat("pt-BR", { timeZone: fuso, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(comeco);
   const desde = dia === hoje ? `desde ${hora}` : `desde ${prazoRelativo(dia, hoje)}, ${hora}`;
 
-  const pararAgora = async () => {
-    const r = await executar(() => parar(c.inicio));
-    if (!r.ok && r.conferir) setConferir(r.conferir);
-  };
+  const pararAgora = () => executar(() => parar(c.inicio), (r) => setConferir(r.ok ? undefined : r.conferir));
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[0.9375rem]">
       <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-oxido" />
@@ -96,23 +102,19 @@ function Correndo({ c, hoje, fuso, ocupado, executar }: { c: Cronometro } & Omit
       <span role="timer" className="text-[1.5rem] font-bold tabular-nums">
         {segundos === null ? "--:--:--" : relogio(segundos)}
       </span>
-      {descartando ? (
-        <span className="flex flex-wrap items-center gap-2 text-[0.875rem]">
-          Parar sem gravar?
+      <span className="flex items-center gap-2">
+        <button type="button" disabled={ocupado} onClick={pararAgora} className={cheio}>
+          Parar
+        </button>
+        <Alternar aberto={descartando} aoMudar={setDescartando} className={`${discreto} text-[0.875rem]`}>
+          Descartar
+        </Alternar>
+      </span>
+      {descartando && (
+        <span className="flex basis-full flex-wrap items-center gap-x-3 gap-y-2 text-[0.875rem] sm:justify-end">
+          Parar sem gravar nada?
           <button type="button" disabled={ocupado} onClick={() => executar(() => descartarCronometro(c.inicio))} className="min-h-9 rounded-[4px] bg-oxido px-3 font-semibold text-fundo disabled:opacity-60">
-            Descartar
-          </button>
-          <button type="button" onClick={() => setDescartando(false)} className={discreto}>
-            Continuar
-          </button>
-        </span>
-      ) : (
-        <span className="flex items-center gap-2">
-          <button type="button" disabled={ocupado} onClick={pararAgora} className={cheio}>
-            Parar
-          </button>
-          <button type="button" onClick={() => setDescartando(true)} className={`${discreto} text-[0.875rem]`}>
-            Descartar
+            Descartar o tempo
           </button>
         </span>
       )}
@@ -123,7 +125,7 @@ function Correndo({ c, hoje, fuso, ocupado, executar }: { c: Cronometro } & Omit
   );
 }
 
-/** Correu mais de 12 h: provavelmente ficou esquecido. Nada é gravado sem conferir. */
+/** Correu mais de 12 h: provavelmente ficou esquecido. O campo abre vazio: o segundo Enter de um "Parar" não grava tudo. */
 function Conferir({ c, minutos, desde, ocupado, executar, aoFechar }: {
   c: Cronometro;
   minutos: number;
@@ -137,7 +139,7 @@ function Conferir({ c, minutos, desde, ocupado, executar, aoFechar }: {
   const id = useId();
   useEffect(() => {
     dialogo.current?.showModal();
-    dialogo.current?.querySelector("input")?.select();
+    dialogo.current?.querySelector("input")?.focus();
   }, []);
   // Deu certo ou não existe mais: a tela relê e este diálogo sai junto com o cronômetro.
   const erro = resposta && !resposta.ok ? resposta.erros?.duracao ?? resposta.mensagem : undefined;
@@ -152,7 +154,7 @@ function Conferir({ c, minutos, desde, ocupado, executar, aoFechar }: {
         {formatarMinutos(minutos)} é tudo trabalho?
       </h2>
       <p className="mt-2 text-[0.9375rem] leading-snug">
-        O cronômetro de <strong className="wrap-anywhere">{c.projeto}</strong> está correndo {desde}. Confira quanto desse tempo gravar, contado do começo.
+        O cronômetro de <strong className="wrap-anywhere">{c.projeto}</strong> está correndo {desde}. Diga quanto desse tempo gravar, contado do começo.
       </p>
       <form
         onSubmit={async (e) => {
@@ -165,7 +167,7 @@ function Conferir({ c, minutos, desde, ocupado, executar, aoFechar }: {
         <label htmlFor={id} className="mb-1 block text-[0.8125rem] font-semibold">
           Tempo de trabalho
         </label>
-        <input id={id} name="duracao" defaultValue={formatarMinutos(minutos)} autoComplete="off" aria-invalid={Boolean(erro)} aria-describedby={erro ? `${id}-erro` : undefined} className="w-32 rounded-[4px] border border-linha bg-fundo px-2.5 py-1.5" />
+        <input id={id} name="duracao" required placeholder={formatarMinutos(minutos)} autoComplete="off" aria-invalid={Boolean(erro)} aria-describedby={erro ? `${id}-erro` : undefined} className="w-32 rounded-[4px] border border-linha bg-fundo px-2.5 py-1.5 placeholder:text-grafite" />
         {erro && <p id={`${id}-erro`} role="alert" className="mt-1 text-[0.8125rem] text-oxido">{erro}</p>}
         <div className="mt-5 flex flex-wrap items-center gap-2 text-[0.9375rem]">
           <button type="submit" disabled={ocupado} className={cheio}>

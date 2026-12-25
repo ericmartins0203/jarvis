@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useState, useTransition } from "react";
+import { startTransition, useCallback, useState, useTransition } from "react";
 import type { HorasDaSemana } from "@/lib/horas/fonte";
+import { lugar } from "@/lib/horas/regras";
 import type { EstadoDoRegistro, Hora } from "@/lib/horas/tipos";
 import { dataCurta, diaMes, inicioDaSemana, somarDias } from "@/lib/tarefas/datas";
 import { formatarMinutos } from "@/lib/tarefas/parser";
@@ -11,6 +12,7 @@ import { Navegacao } from "../tarefas/calendario";
 import { useAtalhoNova } from "../tarefas/usar-atalho-nova";
 import type { Resposta } from "./acoes";
 import { PainelDoCronometro } from "./cronometro";
+import { useBarrarRepetido } from "./duplo-clique";
 import { EditorDeHora, type AlvoDeHora } from "./editor";
 import { Grade } from "./grade";
 import { Sugestoes } from "./sugestoes";
@@ -27,8 +29,8 @@ const NOME_DA_ORIGEM = { sugestao: "do registro", timer: "cronômetro", manual: 
 /** O pedido nem chegou (rede ou servidor fora): vira aviso, não erro de página. */
 const semResposta = (): Resposta => ({ ok: false, mensagem: "O JARVIS não respondeu. Atualize a página e confira antes de tentar de novo." });
 
-/** Roda uma ação do servidor e guarda o que ela respondeu para mostrar. */
-export type Executar = (acao: () => Promise<Resposta>) => Promise<Resposta>;
+/** Roda uma ação do servidor e mostra o que ela respondeu. `depois` muda a tela no mesmo passo em que os dados novos chegam. */
+export type Executar = (acao: () => Promise<Resposta>, depois?: (r: Resposta) => void) => Promise<Resposta>;
 
 export function QuadroDeHoras({ segunda, semana, outras, cronometro, registro, projetos, hoje, fuso, demo }: Props) {
   const router = useRouter();
@@ -36,6 +38,7 @@ export function QuadroDeHoras({ segunda, semana, outras, cronometro, registro, p
   const [aberturas, setAberturas] = useState(0);
   const [aviso, setAviso] = useState<{ texto: string; erro: boolean }>();
   const [ocupado, iniciar] = useTransition();
+  const barrarRepetido = useBarrarRepetido();
 
   const abrir = useCallback((a: AlvoDeHora) => {
     setAlvo(a);
@@ -45,12 +48,14 @@ export function QuadroDeHoras({ segunda, semana, outras, cronometro, registro, p
   useAtalhoNova(lancar);
 
   const executar = useCallback<Executar>(
-    (acao) =>
+    (acao, depois) =>
       new Promise((resolver) =>
         iniciar(async () => {
-          setAviso(undefined);
           const r = await acao().catch(semResposta);
-          if (r.mensagem) setAviso({ texto: r.mensagem, erro: !r.ok });
+          startTransition(() => {
+            setAviso(r.mensagem ? { texto: r.mensagem, erro: !r.ok } : undefined);
+            depois?.(r);
+          });
           resolver(r);
         }),
       ),
@@ -59,8 +64,7 @@ export function QuadroDeHoras({ segunda, semana, outras, cronometro, registro, p
 
   const atual = inicioDaSemana(hoje);
   const irPara = (s: string) => router.push(s >= atual ? "/horas" : `/horas?semana=${s}`, { scroll: false });
-  const esperando = semana.sugestoes.length;
-  const noRegistro = (h: Hora) => semana.registrado.find((r) => r.data === h.data && r.projeto === h.projeto)?.minutos;
+  const noRegistro = (h: Hora) => semana.registrado.find((r) => lugar(r) === lugar(h))?.minutos;
 
   return (
     <>
@@ -94,20 +98,20 @@ export function QuadroDeHoras({ segunda, semana, outras, cronometro, registro, p
         </header>
 
         <h1 className="mt-8 text-[2.25rem] leading-[1.05] font-extrabold tracking-[-0.025em] sm:mt-12 sm:text-[3rem]">Horas</h1>
-        <p className="mt-3 max-w-[60ch] text-[1.0625rem] leading-snug text-pretty">
-          {semana.total ? `${formatarMinutos(semana.total)} ${segunda === atual ? "nesta semana" : "nessa semana"}` : "Nenhuma hora confirmada"}
-          {esperando > 0 && `, e ${plural(esperando, "sugestão espera", "sugestões esperam")} a sua decisão`}.
+        <p className="mt-3 text-[1.0625rem] leading-snug">
+          {semana.total ? `${formatarMinutos(semana.total)} ${segunda === atual ? "nesta semana" : "nessa semana"}.` : "Nenhuma hora confirmada."}
         </p>
 
         <PainelDoCronometro cronometro={cronometro} projetos={projetos} hoje={hoje} fuso={fuso} ocupado={ocupado} executar={executar} />
 
+        {/* Preso à janela: no meio da página, empurraria as sugestões debaixo do cursor. */}
         {aviso && (
           <p
             role={aviso.erro ? "alert" : "status"}
-            className={`mt-4 flex items-baseline justify-between gap-4 rounded-[4px] border px-3 py-2 text-[0.9375rem] ${aviso.erro ? "border-oxido/60 text-oxido" : "border-linha bg-superficie"}`}
+            className={`fixed inset-x-4 top-3 z-20 mx-auto flex max-w-[34rem] items-center justify-between gap-4 rounded-[4px] border bg-superficie py-1 pr-1 pl-4 text-[0.9375rem] shadow-lg ${aviso.erro ? "border-oxido text-oxido" : "border-grafite/50"}`}
           >
             {aviso.texto}
-            <button type="button" onClick={() => setAviso(undefined)} className="-my-2 min-h-10 px-2 text-[0.8125rem] text-grafite hover:text-tinta">
+            <button type="button" onClick={() => setAviso(undefined)} className="min-h-10 shrink-0 px-3 text-[0.8125rem] text-grafite hover:text-tinta">
               Fechar
             </button>
           </p>
@@ -121,27 +125,36 @@ export function QuadroDeHoras({ segunda, semana, outras, cronometro, registro, p
             semProxima={segunda === atual}
             aoMudar={(d) => irPara(d === 0 ? atual : somarDias(segunda, d * 7))}
           />
+          {/* Antes da grade e dos avisos: o que está acima da lista não pode mudar de altura quando se decide. */}
+          <div onClickCapture={barrarRepetido}>
+            <Sugestoes
+              key={segunda}
+              sugestoes={semana.sugestoes}
+              decididas={semana.decididas}
+              hojeAteAgora={semana.hojeAteAgora}
+              ocupado={ocupado}
+              executar={executar}
+            />
+          </div>
+          <AvisoDoRegistro {...registro} />
+          {outras.length > 0 && (
+            <p className="mt-6 text-[0.9375rem]">
+              Também há sugestões esperando em{" "}
+              {outras.map((o, i) => (
+                <span key={o.semana}>
+                  {i > 0 && (i === outras.length - 1 ? " e " : ", ")}
+                  <Link href={o.semana === atual ? "/horas" : `/horas?semana=${o.semana}`} scroll={false} className="underline underline-offset-[3px] hover:text-grafite">
+                    {diaMes(o.semana)} a {diaMes(somarDias(o.semana, 6))}
+                  </Link>{" "}
+                  ({o.sugestoes})
+                </span>
+              ))}
+              .
+            </p>
+          )}
+          <h2 className="mt-10 mb-3 text-[1.3125rem] font-bold tracking-[-0.01em]">Por projeto e dia</h2>
           <Grade semana={semana} hoje={hoje} />
         </section>
-
-        <AvisoDoRegistro {...registro} />
-        <Sugestoes key={segunda} sugestoes={semana.sugestoes} hojeAteAgora={semana.hojeAteAgora} ocupado={ocupado} executar={executar} />
-
-        {outras.length > 0 && (
-          <p className="mt-6 text-[0.9375rem]">
-            Também há sugestões esperando em{" "}
-            {outras.map((o, i) => (
-              <span key={o.semana}>
-                {i > 0 && (i === outras.length - 1 ? " e " : ", ")}
-                <Link href={o.semana === atual ? "/horas" : `/horas?semana=${o.semana}`} scroll={false} className="underline underline-offset-[3px] hover:text-grafite">
-                  {diaMes(o.semana)} a {diaMes(somarDias(o.semana, 6))}
-                </Link>{" "}
-                ({o.sugestoes})
-              </span>
-            ))}
-            .
-          </p>
-        )}
 
         <Lancamentos titulo="Lançamentos" horas={semana.lancamentos} aoAbrir={(hora) => abrir({ tipo: "editar", hora })} />
         {semana.descartadas.length > 0 && (
@@ -209,7 +222,7 @@ function Lancamentos({ titulo, horas, aoAbrir }: { titulo?: string; horas: Hora[
             >
               <span className="text-grafite tabular-nums">{dataCurta(h.data)}</span>
               <span className="min-w-0 wrap-anywhere">
-                {h.projeto}
+                {h.projeto}{" "}
                 <span className="block text-[0.8125rem] text-grafite sm:ml-2 sm:inline">{[NOME_DA_ORIGEM[h.origem], h.nota].filter(Boolean).join(" · ")}</span>
               </span>
               <span className="font-semibold tabular-nums">{h.minutos ? formatarMinutos(h.minutos) : "descartada"}</span>

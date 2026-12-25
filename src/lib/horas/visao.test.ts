@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { FUSO_PADRAO as FUSO } from "../tarefas/datas";
 import { DemoDeHoras } from "./demo";
 import type { Hora } from "./tipos";
-import { montarSemana, resumirHoras, semanasAcompanhadas, semanasEsperando, type Situacao } from "./visao";
+import { manterNoLugar, montarSemana, resumirHoras, semanasAcompanhadas, semanasEsperando, type Situacao } from "./visao";
 
 const HOJE = "2026-12-25"; // sexta
 const agora = Date.parse(`${HOJE}T12:00:00-03:00`);
@@ -27,10 +27,26 @@ describe("a semana", () => {
     expect(s.descartadas.map((h) => h.projeto)).toEqual(["app"]);
   });
 
+  it("a decisão vale para o projeto escrito de outro jeito", () => {
+    const s = montarSemana("2026-12-21", situacao({ horas: [hora({ projeto: "Site" })], tempos: [tempo("2026-12-22")] }));
+    expect(s.sugestoes).toEqual([]);
+    expect(s.decididas.map((h) => h.projeto)).toEqual(["Site"]);
+  });
+
   it("a sugestão avisa do que já foi lançado", () => {
     const s = montarSemana("2026-12-21", situacao({ horas: [hora({ data: "2026-12-23", origem: "timer", minutos: 20 })], tempos: [tempo("2026-12-23")] }));
     expect(s.sugestoes[0].jaLancado).toBe(20);
     expect(s.total).toBe(20);
+  });
+});
+
+describe("a lista na tela", () => {
+  const s = (data: string, projeto: string, minutos = 30) => ({ data, projeto, minutos, jaLancado: 0 });
+  it("quem já apareceu não sai nem muda de lugar; o número acompanha e o novo entra no fim", () => {
+    const naTela = [s("2026-12-21", "b"), s("2026-12-21", "a"), s("2026-12-22", "a")];
+    const depois = manterNoLugar(naTela, [s("2026-12-21", "c"), s("2026-12-21", "A", 90), s("2026-12-22", "a")]);
+    expect(depois.map((x) => [x.data.slice(8), x.projeto, x.minutos])).toEqual([["21", "b", 30], ["21", "A", 90], ["22", "a", 30], ["21", "c", 30]]);
+    expect(manterNoLugar(depois, [])).toEqual(depois);
   });
 });
 

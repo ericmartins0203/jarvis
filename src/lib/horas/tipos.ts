@@ -31,6 +31,12 @@ export interface Registrado {
   minutos: number;
 }
 
+/**
+ * O tempo que a pessoa viu que somaria em dobro e aceitou somar. Só vale para
+ * este dia, projeto e tempo: se um deles muda, avisa de novo.
+ */
+export type Ciencia = Registrado;
+
 /** Um dia encerrado do registro, esperando a decisão do Eric. */
 export interface Sugestao extends Registrado {
   /** Minutos do cronômetro ou digitados no mesmo dia e projeto: confirmar somaria em dobro. */

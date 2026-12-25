@@ -4,19 +4,22 @@
 
 import type { Banco } from "@/lib/banco";
 import { paraDate } from "../tarefas/repositorio-banco";
-import { editada, jaConfirmado, jaLancado, mudouDeLugar } from "./regras";
+import { editada, jaLancado } from "./regras";
 import {
+  conferirEdicao,
+  conferirLimite,
+  conferirNova,
   conferirRepetido,
   conferirVersao,
   CronometroCorrendo,
   CronometroMudou,
   HoraNaoEncontrada,
-  JaConfirmada,
   LancamentoMudou,
+  semDecisao,
   type Agora,
   type RepositorioDeHoras,
 } from "./repositorio";
-import type { Cronometro, DadosHora, Decisao, Hora } from "./tipos";
+import type { Ciencia, Cronometro, DadosHora, Decisao, Hora } from "./tipos";
 
 type Linha = NonNullable<Awaited<ReturnType<Banco["hora"]["findUnique"]>>>;
 type Transacao = Parameters<Parameters<Banco["$transaction"]>[0]>[0];
@@ -61,33 +64,35 @@ export class HorasNoBanco implements RepositorioDeHoras {
     return linhas.map((l) => l.projeto);
   }
 
-  private async dosDias(tx: Transacao, dias: string[]): Promise<Hora[]> {
-    return (await tx.hora.findMany({ where: { data: { in: [...new Set(dias)].map(paraDate) } } })).map(deLinha);
+  /** Tudo que já há nos dias dessas gravações. */
+  private async dosDias(tx: Transacao, gravacoes: { data: string }[]): Promise<Hora[]> {
+    const dias = [...new Set(gravacoes.map((g) => g.data))].map(paraDate);
+    return (await tx.hora.findMany({ where: { data: { in: dias } } })).map(deLinha);
   }
 
   async decidir(decisoes: Decisao[], agora: Agora): Promise<number> {
     return this.gravar(async (tx) => {
-      const horas = await this.dosDias(tx, decisoes.map((d) => d.data));
+      const horas = await this.dosDias(tx, decisoes);
       const c = await this.lerCronometro(tx);
-      if (decisoes.some((d) => jaLancado(horas, c, d, agora.ms, agora.fuso) !== d.jaLancado)) throw new LancamentoMudou();
+      const novas = semDecisao(horas, decisoes);
+      if (novas.some((d) => jaLancado(horas, c, d, agora.ms, agora.fuso) !== d.jaLancado)) throw new LancamentoMudou();
+      const linhas = novas.map((d) => ({ data: d.data, projeto: d.projeto, minutos: d.gravar }));
+      conferirLimite(horas, linhas);
       const { count } = await tx.hora.createMany({
-        data: decisoes.map((d) => ({ data: paraDate(d.data), projeto: d.projeto, minutos: d.gravar, origem: "sugestao" as const })),
+        data: linhas.map((l) => ({ ...paraColunas(l), origem: "sugestao" as const })),
         skipDuplicates: true,
       });
       return count;
     });
   }
 
-  private async conferirConfirmada(tx: Transacao, d: DadosHora, ciente: number) {
-    const confirmado = jaConfirmado(await this.dosDias(tx, [d.data]), d);
-    if (confirmado !== ciente && confirmado > 0) throw new JaConfirmada(confirmado);
-  }
-
-  async criar(id: string, dados: DadosHora, ciente: number): Promise<void> {
+  async criar(id: string, dados: DadosHora, ciente: Ciencia | null): Promise<void> {
     await this.gravar(async (tx) => {
       const existente = await tx.hora.findUnique({ where: { id } });
       if (existente) return conferirRepetido(deLinha(existente), dados);
-      await this.conferirConfirmada(tx, dados, ciente);
+      const horas = await this.dosDias(tx, [dados]);
+      conferirNova(horas, dados, ciente);
+      conferirLimite(horas, [dados]);
       await tx.hora.create({ data: { id, ...paraColunas(dados), origem: "manual" } });
     });
   }
@@ -100,11 +105,13 @@ export class HorasNoBanco implements RepositorioDeHoras {
     return h;
   }
 
-  async editar(id: string, dados: DadosHora, versao: string, ciente: number): Promise<void> {
+  async editar(id: string, dados: DadosHora, versao: string, ciente: Ciencia | null, agora: Agora): Promise<void> {
     await this.gravar(async (tx) => {
       const antes = await this.ler(tx, id, versao);
       const depois = editada(antes, dados);
-      if (mudouDeLugar(antes, depois)) await this.conferirConfirmada(tx, depois, ciente);
+      const horas = await this.dosDias(tx, [depois]);
+      conferirEdicao(horas, await this.lerCronometro(tx), antes, depois, ciente, agora);
+      conferirLimite(horas, [depois], antes);
       // Sempre maior que a anterior: duas gravações no mesmo milissegundo não repetem a versão.
       const atualizadaEm = new Date(Math.max(Date.now(), Date.parse(antes.versao) + 1));
       await tx.hora.update({ where: { id }, data: { ...paraColunas(depois), atualizadaEm } });
@@ -136,7 +143,9 @@ export class HorasNoBanco implements RepositorioDeHoras {
     await this.gravar(async (tx) => {
       const { count } = await tx.cronometro.deleteMany({ where: { id: 1, inicio: new Date(inicio) } });
       if (count === 0) throw new CronometroMudou();
-      if (linhas.length > 0) await tx.hora.createMany({ data: linhas.map((l) => ({ ...paraColunas(l), origem: "timer" as const })) });
+      if (linhas.length === 0) return;
+      conferirLimite(await this.dosDias(tx, linhas), linhas);
+      await tx.hora.createMany({ data: linhas.map((l) => ({ ...paraColunas(l), origem: "timer" as const })) });
     });
   }
 }

@@ -2,7 +2,7 @@
 // resumo da home. Puro; as contas da home e de /horas são as mesmas.
 
 import { inicioDaSemana, somarDias } from "../tarefas/datas";
-import { chave, jaLancado } from "./regras";
+import { chave, jaLancado, lugar } from "./regras";
 import type { Cronometro, Hora, Registrado, Sugestao } from "./tipos";
 
 /** Quantas semanas antes da atual ainda são lembradas quando têm sugestão esperando. */
@@ -39,6 +39,8 @@ export interface Semana {
   totalPorDia: number[];
   total: number;
   sugestoes: Sugestao[];
+  /** As sugestões que já têm decisão, inclusive as descartadas. */
+  decididas: Hora[];
   hojeAteAgora: Registrado[];
   descartadas: Hora[];
   /** O que conta no total, por dia. */
@@ -52,9 +54,9 @@ const porDiaETempo = (a: Registrado, b: Registrado) =>
 
 /** Os dias encerrados do registro que ainda não têm decisão. */
 export function sugestoesEsperando({ horas, tempos, cronometro, hoje, agora, fuso }: Situacao): Sugestao[] {
-  const decididas = new Set(horas.filter((h) => h.origem === "sugestao").map((h) => `${h.data} ${h.projeto}`));
+  const decididas = new Set(horas.filter((h) => h.origem === "sugestao").map(lugar));
   return tempos
-    .filter((t) => t.data < hoje && !decididas.has(`${t.data} ${t.projeto}`))
+    .filter((t) => t.data < hoje && !decididas.has(lugar(t)))
     .sort(porDiaETempo)
     .map((t) => ({ ...t, jaLancado: jaLancado(horas, cronometro, t, agora, fuso) }));
 }
@@ -89,11 +91,27 @@ export function montarSemana(segunda: string, tudo: Situacao): Semana {
     totalPorDia,
     total: totalPorDia.reduce((a, b) => a + b, 0),
     sugestoes,
+    decididas: s.horas.filter((h) => h.origem === "sugestao"),
     hojeAteAgora,
     descartadas: s.horas.filter((h) => h.minutos === 0).sort(porDiaETempo),
     lancamentos,
     registrado: s.tempos,
   };
+}
+
+/**
+ * As linhas da lista de sugestões enquanto a tela está aberta. Quem já apareceu
+ * não sai nem muda de lugar, para o segundo clique de um duplo clique não cair
+ * em outra; só o número acompanha o registro. O que é novo entra no fim.
+ */
+export function manterNoLugar(naTela: Sugestao[], esperando: Sugestao[]): Sugestao[] {
+  const novas = new Map(esperando.map((s) => [lugar(s), s]));
+  const linhas = naTela.map((s) => {
+    const nova = novas.get(lugar(s));
+    novas.delete(lugar(s));
+    return nova ?? s;
+  });
+  return [...linhas, ...novas.values()];
 }
 
 export interface SemanaEsperando {

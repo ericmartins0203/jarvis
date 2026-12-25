@@ -2,19 +2,22 @@
 // recusas do banco. Tudo some quando o servidor reinicia.
 
 import { randomUUID } from "node:crypto";
-import { editada, jaConfirmado, jaLancado, mudouDeLugar } from "./regras";
+import { editada, jaLancado } from "./regras";
 import {
+  conferirEdicao,
+  conferirLimite,
+  conferirNova,
   conferirRepetido,
   conferirVersao,
   CronometroCorrendo,
   CronometroMudou,
   HoraNaoEncontrada,
-  JaConfirmada,
   LancamentoMudou,
+  semDecisao,
   type Agora,
   type RepositorioDeHoras,
 } from "./repositorio";
-import type { Cronometro, DadosHora, Decisao, Hora, Origem } from "./tipos";
+import type { Ciencia, Cronometro, DadosHora, Decisao, Hora, Origem } from "./tipos";
 
 export class HorasEmMemoria implements RepositorioDeHoras {
   private horas = new Map<string, Hora>();
@@ -47,25 +50,19 @@ export class HorasEmMemoria implements RepositorioDeHoras {
 
   async decidir(decisoes: Decisao[], agora: Agora): Promise<number> {
     const horas = this.todas();
-    if (decisoes.some((d) => jaLancado(horas, this.correndo, d, agora.ms, agora.fuso) !== d.jaLancado)) throw new LancamentoMudou();
-    let gravadas = 0;
-    for (const d of decisoes) {
-      if (this.todas().some((h) => h.origem === "sugestao" && h.data === d.data && h.projeto === d.projeto)) continue;
-      this.por(randomUUID(), { data: d.data, projeto: d.projeto, minutos: d.gravar }, "sugestao");
-      gravadas++;
-    }
-    return gravadas;
+    const novas = semDecisao(horas, decisoes);
+    if (novas.some((d) => jaLancado(horas, this.correndo, d, agora.ms, agora.fuso) !== d.jaLancado)) throw new LancamentoMudou();
+    const linhas = novas.map((d) => ({ data: d.data, projeto: d.projeto, minutos: d.gravar }));
+    conferirLimite(horas, linhas);
+    for (const l of linhas) this.por(randomUUID(), l, "sugestao");
+    return linhas.length;
   }
 
-  private conferirConfirmada(d: DadosHora, ciente: number) {
-    const confirmado = jaConfirmado(this.todas(), d);
-    if (confirmado !== ciente && confirmado > 0) throw new JaConfirmada(confirmado);
-  }
-
-  async criar(id: string, dados: DadosHora, ciente: number): Promise<void> {
+  async criar(id: string, dados: DadosHora, ciente: Ciencia | null): Promise<void> {
     const existente = this.horas.get(id);
     if (existente) return conferirRepetido(existente, dados);
-    this.conferirConfirmada(dados, ciente);
+    conferirNova(this.todas(), dados, ciente);
+    conferirLimite(this.todas(), [dados]);
     this.por(id, dados, "manual");
   }
 
@@ -76,10 +73,11 @@ export class HorasEmMemoria implements RepositorioDeHoras {
     return h;
   }
 
-  async editar(id: string, dados: DadosHora, versao: string, ciente: number): Promise<void> {
+  async editar(id: string, dados: DadosHora, versao: string, ciente: Ciencia | null, agora: Agora): Promise<void> {
     const antes = this.ler(id, versao);
     const depois = editada(antes, dados);
-    if (mudouDeLugar(antes, depois)) this.conferirConfirmada(depois, ciente);
+    conferirEdicao(this.todas(), this.correndo, antes, depois, ciente, agora);
+    conferirLimite(this.todas(), [depois], antes);
     this.por(id, depois, antes.origem);
   }
 
@@ -99,6 +97,7 @@ export class HorasEmMemoria implements RepositorioDeHoras {
 
   async parar(inicio: string, linhas: DadosHora[]): Promise<void> {
     if (this.correndo?.inicio !== inicio) throw new CronometroMudou();
+    conferirLimite(this.todas(), linhas);
     this.correndo = null;
     for (const l of linhas) this.por(randomUUID(), l, "timer");
   }

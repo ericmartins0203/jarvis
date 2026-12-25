@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { calcularTempos, DIA, lerEventos, type EventoDeAtividade } from "../../../atividade/calculo.mjs";
 import { somarDias } from "../tarefas/datas";
-import { MINUTOS_DO_DIA, nomeDoProjeto } from "./regras";
+import { chave, MINUTOS_DO_DIA, nomeDoProjeto } from "./regras";
 import type { EstadoDoRegistro, Registrado } from "./tipos";
 
 export interface Registro {
@@ -54,6 +54,20 @@ async function lerMes(arquivo: string): Promise<Conteudo> {
   }
 }
 
+/** "Site" e "site" são o mesmo projeto, e o tempo dos dois se junta: vale o nome que aparece primeiro. */
+function comUmNomeSo(eventos: EventoDeAtividade[]): EventoDeAtividade[] {
+  const primeiros = new Map<string, string>();
+  const nomes = new Map<string, string>();
+  return eventos.map((e) => {
+    if (!nomes.has(e.projeto)) {
+      const k = chave(e.projeto);
+      if (!primeiros.has(k)) primeiros.set(k, e.projeto);
+      nomes.set(e.projeto, primeiros.get(k)!);
+    }
+    return { ...e, projeto: nomes.get(e.projeto)! };
+  });
+}
+
 /**
  * O tempo por dia e projeto de uma semana, a partir dos eventos dela com um dia
  * de folga de cada lado. É sempre a mesma conta para a mesma semana: o número
@@ -64,7 +78,7 @@ export function temposDaSemana(eventos: EventoDeAtividade[], segunda: string, ag
   const ate = Date.parse(segunda) + 9 * DIA;
   const domingo = somarDias(segunda, 6);
   const daSemana = eventos.filter((e) => e.instante >= de && e.instante < ate && e.instante <= agora);
-  return [...calcularTempos(daSemana, { fuso, agora })]
+  return [...calcularTempos(comUmNomeSo(daSemana), { fuso, agora })]
     .filter(([data]) => data >= segunda && data <= domingo)
     .flatMap(([data, projetos]) =>
       [...projetos].map(([projeto, ms]) => ({ data, projeto, minutos: Math.min(Math.round(ms / 60_000), MINUTOS_DO_DIA) })),
@@ -85,10 +99,8 @@ function expandir(valor: string): string {
 function estadoDo(erro: unknown): EstadoDoRegistro {
   switch ((erro as NodeJS.ErrnoException).code) {
     case "ENOENT":
-      return "sem-pasta";
-    // No Docker sem o registro configurado, o que está montado é o /dev/null.
     case "ENOTDIR":
-      return "desligado";
+      return "sem-pasta";
     case "EACCES":
     case "EPERM":
       return "sem-permissao";

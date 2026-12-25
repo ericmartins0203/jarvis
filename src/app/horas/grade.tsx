@@ -17,7 +17,7 @@ export function Grade({ semana, hoje }: { semana: Semana; hoje: string }) {
               <th scope="col" className="w-[5.25rem] px-1 py-1.5 text-left font-normal sm:w-auto sm:px-2">Projeto</th>
               {semana.dias.map((d) => (
                 <th key={d} scope="col" aria-label={dataPorExtenso(d)} className={`px-0.5 py-1.5 text-right font-normal sm:w-[4.75rem] sm:px-2 ${deHoje(d)}`}>
-                  <span className="block sm:inline">{nomeCurtoDoDia(d)}</span>{" "}
+                  <span className={`block sm:inline ${d === hoje ? "text-tinta" : ""}`}>{nomeCurtoDoDia(d)}</span>{" "}
                   <span className={d === hoje ? "rounded-[3px] bg-sinal px-1 font-bold text-sinal-tinta" : ""}>{d.slice(8)}</span>
                 </th>
               ))}

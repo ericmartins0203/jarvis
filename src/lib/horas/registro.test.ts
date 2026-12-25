@@ -59,11 +59,19 @@ describe("registro de atividade", () => {
     expect(await ler()).toMatchObject({ ilegiveis: 3, tempos: [{ projeto: "site" }] });
   });
 
+  it("maiúscula e minúscula são o mesmo projeto: junta o tempo, sem dobrar, com o primeiro nome", async () => {
+    gravar("2026-04-01T15:00:00.000Z", "Site", "SessionStart", "a");
+    gravar("2026-04-01T15:05:00.000Z", "site", "SessionStart", "b");
+    gravar("2026-04-01T15:10:00.000Z", "Site", "SessionEnd", "a");
+    gravar("2026-04-01T15:12:00.000Z", "site", "SessionEnd", "b");
+    expect((await ler()).tempos).toEqual([{ data: "2026-04-01", projeto: "Site", minutos: 12 }]);
+  });
+
   it("o que falta ou não abre vira estado, nunca erro", async () => {
     const estado = async (valor?: string) => (await lerRegistro(valor, [SEGUNDA], AGORA, FUSO)).estado;
     expect(await estado()).toBe("desligado");
     expect(await estado("  ")).toBe("desligado");
-    expect(await estado("/dev/null")).toBe("desligado");
+    expect(await estado("/dev/null")).toBe("sem-pasta");
     expect(await estado(join(pasta, "nada"))).toBe("sem-pasta");
     expect(await estado(pasta)).toBe("ligado");
     mkdirSync(join(pasta, "2026-04.jsonl"));

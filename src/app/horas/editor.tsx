@@ -1,10 +1,11 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useId, useRef, useState, useTransition } from "react";
-import type { Hora } from "@/lib/horas/tipos";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
+import type { Ciencia, Hora } from "@/lib/horas/tipos";
 import { dataPorExtenso } from "@/lib/tarefas/datas";
 import { formatarMinutos } from "@/lib/tarefas/parser";
 import { apagarHora, salvarHora, type Resposta } from "./acoes";
+import { Alternar } from "./duplo-clique";
 
 export type AlvoDeHora = { tipo: "nova"; data: string } | { tipo: "editar"; hora: Hora };
 
@@ -31,18 +32,17 @@ export function EditorDeHora({ alvo, noRegistro, hoje, projetos, aoFechar }: {
   aoFechar: () => void;
 }) {
   const dialogo = useRef<HTMLDialogElement>(null);
+  const formulario = useRef<HTMLFormElement>(null);
   const primeiro = useRef<HTMLInputElement>(null);
-  const [estado, salvar, salvando] = useActionState<Resposta | null, FormData>((antes, fd) => salvarHora(antes, fd).catch(semResposta), null);
-  const [confirmando, setConfirmando] = useState(false);
-  const [apagando, iniciarApagar] = useTransition();
-  const [erroApagar, setErroApagar] = useState<string>();
+  const [falhou, setFalhou] = useState<Extract<Resposta, { ok: false }>>();
+  const [ocupado, iniciar] = useTransition();
+  const [apagando, setApagando] = useState(false);
   const h = alvo.tipo === "editar" ? alvo.hora : undefined;
   // O mesmo id em toda tentativa deste diálogo: repetir o envio não duplica.
   const [idDaHora] = useState(() => h?.id ?? novoId());
   const id = useId();
-  const falhou = estado && !estado.ok ? estado : undefined;
   const erros = falhou?.erros ?? {};
-  const mensagem = falhou?.mensagem || erroApagar;
+  const emDobro = falhou?.emDobro;
   const daSugestao = h?.origem === "sugestao";
   const volta = daSugestao && noRegistro !== undefined;
 
@@ -50,16 +50,21 @@ export function EditorDeHora({ alvo, noRegistro, hoje, projetos, aoFechar }: {
     dialogo.current?.showModal();
     primeiro.current?.focus();
   }, []);
-  useEffect(() => {
-    if (estado?.ok) dialogo.current?.close();
-  }, [estado]);
 
-  const apagar = () =>
-    iniciarApagar(async () => {
-      const r = await apagarHora(h!.id, h!.versao).catch(semResposta);
+  const enviar = (acao: () => Promise<Resposta>) =>
+    iniciar(async () => {
+      const r = await acao().catch(semResposta);
       if (r.ok) dialogo.current?.close();
-      else setErroApagar(r.mensagem);
+      else setFalhou(r);
     });
+  /** `aceito` é o aviso de tempo em dobro que a pessoa mandou somar mesmo assim. Só vem do botão do aviso, nunca do Enter. */
+  const salvar = (aceito?: Ciencia) => {
+    const dados = new FormData(formulario.current!);
+    if (aceito) for (const c of ["data", "projeto", "minutos"] as const) dados.set(`ciente-${c}`, String(aceito[c]));
+    enviar(() => salvarHora(dados));
+  };
+  // O aviso é de um dia e projeto: mudou um deles, não vale mais.
+  const esquecerAviso = () => emDobro && setFalhou(undefined);
 
   return (
     <dialog
@@ -69,17 +74,16 @@ export function EditorDeHora({ alvo, noRegistro, hoje, projetos, aoFechar }: {
       className="m-auto w-[min(30rem,calc(100vw-1.5rem))] rounded-[6px] border border-linha bg-superficie p-0 text-tinta shadow-xl backdrop:bg-[#0b1016]/55"
     >
       <form
+        ref={formulario}
         // Envio manual: com `action`, o React 19 limpa o formulário mesmo quando a validação falha.
         onSubmit={(e) => {
           e.preventDefault();
-          const dados = new FormData(e.currentTarget);
-          startTransition(() => salvar(dados));
+          salvar();
         }}
         className="p-5 sm:p-6"
       >
         <input type="hidden" name="id" value={idDaHora} />
         <input type="hidden" name="versao" value={h?.versao ?? ""} />
-        <input type="hidden" name="ciente" value={falhou?.jaConfirmado ?? 0} />
         <div className="flex items-baseline justify-between gap-4">
           <h2 id={`${id}-titulo`} className="text-[1.3125rem] font-bold tracking-[-0.01em]">
             {h ? "Editar horas" : "Lançar horas"}
@@ -108,6 +112,7 @@ export function EditorDeHora({ alvo, noRegistro, hoje, projetos, aoFechar }: {
                 name="projeto"
                 list={`${id}-projetos`}
                 defaultValue={h?.projeto}
+                onChange={esquecerAviso}
                 required
                 maxLength={120}
                 autoComplete="off"
@@ -130,6 +135,7 @@ export function EditorDeHora({ alvo, noRegistro, hoje, projetos, aoFechar }: {
                 type="date"
                 name="data"
                 defaultValue={h?.data ?? (alvo.tipo === "nova" ? alvo.data : undefined)}
+                onChange={esquecerAviso}
                 max={hoje}
                 required
                 aria-invalid={Boolean(erros.data)}
@@ -167,42 +173,50 @@ export function EditorDeHora({ alvo, noRegistro, hoje, projetos, aoFechar }: {
           </div>
         </div>
 
-        {falhou?.jaConfirmado !== undefined && (
-          <p role="alert" className="mt-4 rounded-[4px] border border-oxido/60 px-3 py-2 text-[0.875rem] text-oxido">
-            Já há {formatarMinutos(falhou.jaConfirmado)} confirmadas do registro nesse dia e projeto. Se for o mesmo trabalho, vai contar em dobro.
-          </p>
+        {emDobro && (
+          // O botão fica do lado oposto ao de Lançar: o segundo clique dele não aceita o aviso.
+          <div role="alert" className="mt-4 rounded-[4px] border border-oxido/60 px-3 py-2 text-[0.875rem] text-oxido">
+            <p>
+              {emDobro.origem === "sugestao"
+                ? `Já há ${formatarMinutos(emDobro.ja.minutos)} confirmadas do registro nesse dia e projeto.`
+                : `Já há ${formatarMinutos(emDobro.ja.minutos)} de cronômetro ou lançadas à mão nesse dia e projeto.`}{" "}
+              Se for o mesmo trabalho, vai contar em dobro.
+            </p>
+            <button type="button" disabled={ocupado} onClick={() => salvar(emDobro.ja)} className="mt-1 ml-auto block min-h-9 px-1 font-semibold underline underline-offset-[3px] disabled:opacity-60">
+              Somar mesmo assim
+            </button>
+          </div>
         )}
-        {mensagem && (
+        {falhou?.mensagem && (
           <p role="alert" className="mt-4 rounded-[4px] border border-oxido/60 px-3 py-2 text-[0.875rem] text-oxido">
-            {mensagem}
+            {falhou.mensagem}
           </p>
         )}
 
         <div className="mt-6 flex flex-wrap items-center gap-2">
-          <button type="submit" disabled={salvando || apagando} className="rounded-[4px] bg-tinta px-4 py-1.5 font-semibold text-fundo disabled:opacity-60">
-            {salvando ? "Gravando…" : falhou?.jaConfirmado !== undefined ? "Somar mesmo assim" : h ? "Salvar" : "Lançar"}
+          <button type="submit" disabled={ocupado} className="rounded-[4px] bg-tinta px-4 py-1.5 font-semibold text-fundo disabled:opacity-60">
+            {h ? "Salvar" : "Lançar"}
           </button>
           <button type="button" onClick={() => dialogo.current?.close()} className="rounded-[4px] px-3 py-1.5 text-grafite hover:text-tinta">
             Cancelar
           </button>
           {h && (
-            <div className="ml-auto flex flex-wrap items-center gap-2 text-[0.875rem]">
-              {confirmando ? (
-                <>
-                  <span>{volta ? "Desfazer? A sugestão volta a esperar." : "Apagar de vez?"}</span>
-                  <button type="button" onClick={apagar} disabled={apagando} className="rounded-[4px] bg-oxido px-2.5 py-1 font-semibold text-fundo disabled:opacity-60">
-                    {volta ? "Desfazer" : "Apagar"}
-                  </button>
-                  <button type="button" onClick={() => setConfirmando(false)} className="px-1.5 py-1 text-grafite hover:text-tinta">
-                    Manter
-                  </button>
-                </>
-              ) : (
-                <button type="button" onClick={() => setConfirmando(true)} className="px-1.5 py-1 text-oxido hover:underline">
-                  {volta ? "Desfazer decisão" : "Apagar"}
-                </button>
-              )}
-            </div>
+            <Alternar aberto={apagando} aoMudar={setApagando} className="ml-auto px-1.5 py-1 text-[0.875rem] text-oxido hover:underline">
+              {volta ? "Desfazer decisão" : "Apagar"}
+            </Alternar>
+          )}
+          {h && apagando && (
+            <p className="flex basis-full items-center gap-3 text-[0.875rem]">
+              <button
+                type="button"
+                onClick={() => enviar(() => apagarHora(h.id, h.versao))}
+                disabled={ocupado}
+                className="rounded-[4px] bg-oxido px-2.5 py-1 font-semibold text-fundo disabled:opacity-60"
+              >
+                {volta ? "Desfazer" : "Apagar de vez"}
+              </button>
+              {volta ? "A sugestão volta a esperar." : "Não dá para recuperar."}
+            </p>
           )}
         </div>
       </form>
