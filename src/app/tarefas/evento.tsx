@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { eventosDoDia, type ParteDeEvento } from "@/lib/agenda/dia";
+import { eventosDoDia, horarioNoTopo, type ParteDeEvento } from "@/lib/agenda/dia";
 import type { Evento, Feriado, RespostaAgenda } from "@/lib/agenda/tipos";
 import { horaDosMinutos } from "@/lib/tarefas/datas";
 
@@ -9,10 +9,18 @@ import { horaDosMinutos } from "@/lib/tarefas/datas";
 
 const VISUAL = "border-l-[3px] border-foco bg-foco/15 text-tinta";
 
+interface Linha {
+  evento: Evento;
+  /** O dia em que a linha aparece. */
+  data: string;
+  /** Só para o que tem lugar na grade de horários. */
+  parte?: ParteDeEvento;
+}
+
 /** Os eventos de um dia na ordem da lista: dia inteiro primeiro, depois por horário. */
-export function linhasDoDia(eventos: Evento[], data: string): { evento: Evento; parte?: ParteDeEvento }[] {
+export function linhasDoDia(eventos: Evento[], data: string): Linha[] {
   const { comHora, noTopo } = eventosDoDia(eventos, data);
-  return [...noTopo.map((evento) => ({ evento })), ...comHora.map((parte) => ({ evento: parte.evento, parte }))];
+  return [...noTopo.map((evento) => ({ evento, data })), ...comHora.map((parte) => ({ evento: parte.evento, data, parte }))];
 }
 
 export function feriadosPorDia(feriados: Feriado[]): Map<string, string> {
@@ -31,16 +39,18 @@ function horario(p: ParteDeEvento): string {
   return p.continuaAntes ? `${de} até ${ate}` : `${de} a ${ate}`;
 }
 
-function descrever(e: Evento, parte?: ParteDeEvento): string {
-  return [`Agenda: ${e.titulo}`, parte ? horario(parte) : "dia inteiro", e.livre && "livre"].filter(Boolean).join(", ");
+function descrever({ evento: e, data, parte }: Linha): string {
+  return [`Agenda: ${e.titulo}`, parte ? horario(parte) : (horarioNoTopo(e, data) ?? "dia inteiro"), e.livre && "livre"].filter(Boolean).join(", ");
 }
 
 /** Uma linha estreita: no Mês e no topo da Semana. */
-export function EtiquetaDeEvento({ evento, parte }: { evento: Evento; parte?: ParteDeEvento }) {
+export function EtiquetaDeEvento(linha: Linha) {
+  const { evento, data, parte } = linha;
+  const quando = parte ? !parte.continuaAntes && horaDosMinutos(parte.inicio) : horarioNoTopo(evento, data);
   return (
-    <p title={descrever(evento, parte)} className={`truncate rounded-r-[3px] px-1.5 py-0.5 text-[0.75rem] leading-snug ${VISUAL}`}>
+    <p title={descrever(linha)} className={`truncate rounded-r-[3px] px-1.5 py-0.5 text-[0.75rem] leading-snug ${VISUAL}`}>
       <span className="sr-only">Agenda: </span>
-      {parte && !parte.continuaAntes && <span className="mr-1 tabular-nums">{horaDosMinutos(parte.inicio)}</span>}
+      {quando && <span className="mr-1 tabular-nums">{quando}</span>}
       {evento.titulo}
     </p>
   );
@@ -61,7 +71,7 @@ export function BlocoDeEvento({
   return (
     <div
       data-evento={parte.evento.id}
-      title={descrever(parte.evento, parte)}
+      title={descrever({ evento: parte.evento, data: "", parte })}
       className={`absolute z-[1] flex cursor-default overflow-hidden px-1.5 text-[0.75rem] leading-tight ${VISUAL} ${
         baixo ? "items-center gap-1" : "flex-col py-0.5"
       } ${parte.continuaAntes ? "" : "rounded-tr-[3px]"} ${parte.continuaDepois ? "" : "rounded-br-[3px]"} ${
@@ -77,13 +87,13 @@ export function BlocoDeEvento({
 }
 
 /** Uma linha da lista por dia (celular e o dia escolhido na Lista). */
-export function LinhaDeEvento({ evento, parte }: { evento: Evento; parte?: ParteDeEvento }) {
+export function LinhaDeEvento({ evento, data, parte }: Linha) {
   return (
     <li className={`my-1.5 rounded-r-[3px] px-2.5 py-1.5 text-[0.875rem] ${VISUAL}`}>
       <span className="sr-only">Agenda: </span>
       <span className="block leading-snug">{evento.titulo}</span>
       <span className="text-[0.75rem] text-grafite tabular-nums">
-        {parte ? horario(parte) : "dia inteiro"}
+        {parte ? horario(parte) : (horarioNoTopo(evento, data) ?? "dia inteiro")}
         {evento.livre && ", livre"}
       </span>
     </li>

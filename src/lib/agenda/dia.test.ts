@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { eventosDoDia, minutosOcupados } from "./dia";
+import { eventosDoDia, horarioNoTopo, minutosOcupados } from "./dia";
 import type { Evento } from "./tipos";
 
 const DIA = "2026-12-24";
@@ -26,6 +26,12 @@ describe("eventos do dia", () => {
     expect(eventosDoDia([ferias], "2026-12-26").noTopo).toEqual([ferias]);
     expect(eventosDoDia([ferias], "2026-12-27").noTopo).toEqual([]);
   });
+});
+
+it("no topo, diz a hora só no primeiro e no último dia", () => {
+  const e = evento({ inicio: "2026-12-24", fim: "2026-12-26", horaInicio: "22:00", horaFim: "06:00" });
+  expect(["2026-12-24", "2026-12-25", "2026-12-26"].map((d) => horarioNoTopo(e, d))).toEqual(["desde 22:00", null, "até 06:00"]);
+  expect(horarioNoTopo(evento({ diaInteiro: true, horaInicio: undefined, horaFim: undefined }), DIA)).toBeNull();
 });
 
 it("soma o ocupado sem repetir sobreposição, livre nem dia inteiro", () => {

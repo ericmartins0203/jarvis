@@ -15,6 +15,8 @@ const FERIADOS_MS = 24 * 3_600_000;
 /** Com o Google fora do ar, até quando os últimos dados ainda valem a pena. */
 const ANTIGO_MS = 24 * 3_600_000;
 const PRAZO_TOTAL_MS = 10_000;
+/** Feriado lento não segura os compromissos. */
+const PRAZO_FERIADOS_MS = 2_000;
 const MAX_INTERVALOS = 12;
 
 export interface Dependencias {
@@ -78,7 +80,7 @@ export function criarLeitor(dep: Dependencias) {
     const tem = feriados.get(chave);
     if (tem && agora() - tem.em < FERIADOS_MS) return tem.valor;
     try {
-      const { itens } = await listarEventos({ accessToken, calendarId: AGENDA_DE_FERIADOS, ...i, prazo, buscar });
+      const { itens } = await listarEventos({ accessToken, calendarId: AGENDA_DE_FERIADOS, ...i, prazo: AbortSignal.any([prazo, AbortSignal.timeout(PRAZO_FERIADOS_MS)]), buscar });
       const valor = converterFeriados(itens).filter((f) => f.data >= i.de && f.data <= i.ate);
       if (minhaGeracao === geracao) guardar(feriados, chave, { em: agora(), valor });
       return valor;
@@ -127,14 +129,16 @@ export function criarLeitor(dep: Dependencias) {
     if (!config) return vazia("nao-configurada");
     const chave = `${i.de}/${i.ate}`;
     try {
+      const minhaGeracao = geracao;
       const c = await dep.lerConexao();
+      // Conectou ou desconectou durante a leitura: esta conexão pode ser a antiga.
+      if (minhaGeracao !== geracao) return await carregar(i);
       if (!c) return vazia("desconectada");
       if (c.expiradaEm) return vazia("expirada");
 
       const tem = eventos.get(chave);
       if (tem && agora() - tem.em < EVENTOS_MS) return tem.valor;
 
-      const minhaGeracao = geracao;
       const voando = emVoo;
       let pedido = voando.get(chave);
       if (!pedido) {

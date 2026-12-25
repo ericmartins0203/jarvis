@@ -21,6 +21,14 @@ function vaiNoTopo(e: Evento): boolean {
   return duracao >= DIA_MIN;
 }
 
+/** Do que vai no topo mas tem horário: "desde 22:00" no primeiro dia, "até 06:00" no último. */
+export function horarioNoTopo(e: Evento, data: string): string | null {
+  if (e.diaInteiro) return null;
+  if (data === e.inicio && e.horaInicio !== "00:00") return `desde ${e.horaInicio}`;
+  if (data === e.fim) return `até ${e.horaFim}`;
+  return null;
+}
+
 /** Os eventos de um dia. O que cruza a meia-noite vira uma parte em cada dia. */
 export function eventosDoDia(eventos: Evento[], data: string): { comHora: ParteDeEvento[]; noTopo: Evento[] } {
   const comHora: ParteDeEvento[] = [];

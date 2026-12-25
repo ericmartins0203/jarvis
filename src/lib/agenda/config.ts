@@ -18,11 +18,14 @@ export function configGoogle(): ConfigGoogle | null {
 /** De JARVIS_URL, nunca do pedido: dentro do container o Next se vê como 0.0.0.0. */
 export function urlBase(): URL {
   try {
-    return new URL(process.env.JARVIS_URL?.trim() || URL_PADRAO);
+    const u = new URL(process.env.JARVIS_URL?.trim() || URL_PADRAO);
+    // "localhost:3000", sem o http://, é uma URL "válida" de protocolo "localhost:".
+    if (u.protocol === "http:" || u.protocol === "https:") return u;
   } catch {
-    console.warn(`[jarvis] JARVIS_URL não é uma URL válida; usando ${URL_PADRAO}.`);
-    return new URL(URL_PADRAO);
+    // Cai no aviso.
   }
+  console.warn(`[jarvis] JARVIS_URL precisa começar com http:// ou https://; usando ${URL_PADRAO}.`);
+  return new URL(URL_PADRAO);
 }
 
 export function urlDeRetorno(): string {
