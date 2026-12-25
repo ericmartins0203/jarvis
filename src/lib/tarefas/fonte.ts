@@ -2,11 +2,14 @@ import "server-only";
 
 import { banco, bancoConfigurado } from "@/lib/banco";
 import { lerDemo } from "./arquivo";
-import { FUSO_PADRAO, hojeNoFuso } from "./datas";
+import { hojeNoFuso } from "./datas";
+import { fusoConfigurado, hoje } from "./fuso";
 import type { Repositorio } from "./repositorio";
 import { RepositorioNoBanco } from "./repositorio-banco";
 import { RepositorioEmMemoria } from "./repositorio-memoria";
 import type { Tarefa } from "./tipos";
+
+export { fusoConfigurado, hoje };
 
 // De onde a tela lê e onde grava: o Postgres (DATABASE_URL) ou, no modo
 // demo, tarefas fictícias na memória do servidor.
@@ -16,21 +19,6 @@ export type Modo = "banco" | "demo";
 export type Fonte =
   | { ok: true; modo: Modo; tarefas: Tarefa[]; hoje: string; fuso: string }
   | { ok: false; motivo: "sem-banco" | "erro-banco"; detalhe?: string; hoje: string; fuso: string };
-
-export function fusoConfigurado(): string {
-  const fuso = process.env.JARVIS_TZ?.trim() || FUSO_PADRAO;
-  try {
-    new Intl.DateTimeFormat("en-CA", { timeZone: fuso });
-    return fuso;
-  } catch {
-    console.warn(`[jarvis] JARVIS_TZ="${fuso}" não é um fuso válido; usando ${FUSO_PADRAO}.`);
-    return FUSO_PADRAO;
-  }
-}
-
-export function hoje(): string {
-  return hojeNoFuso(fusoConfigurado());
-}
 
 export function modoDemo(): boolean {
   return ["1", "true", "sim"].includes((process.env.JARVIS_DEMO ?? "").trim().toLowerCase());
