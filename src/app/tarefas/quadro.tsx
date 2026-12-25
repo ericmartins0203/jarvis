@@ -144,12 +144,19 @@ export function Quadro({ tarefas: doServidor, hoje, fuso, demo }: Props) {
     <ProvedorDeEdicao valor={edicao}>
     <main className="mx-auto max-w-[68rem] px-4 pt-6 pb-20 sm:px-8 sm:pt-10">
       <header className="flex items-center justify-between gap-4">
-        <Link href="/" title="Página inicial" className="text-[0.9375rem] font-extrabold tracking-[0.02em]">
-          JARVIS
-        </Link>
+        <div className="flex items-center gap-4 sm:gap-6">
+          <Link href="/" title="Página inicial" className="text-[0.9375rem] font-extrabold tracking-[0.02em]">
+            JARVIS
+          </Link>
+          <nav aria-label="Páginas">
+            <Link href="/horas" className="inline-flex min-h-10 items-center text-[0.9375rem] text-grafite hover:text-tinta">
+              Horas
+            </Link>
+          </nav>
+        </div>
         <div className="flex items-center gap-3">
           {demo && (
-            <p className="rounded-[3px] border border-grafite/50 px-2 py-0.5 text-[0.75rem] whitespace-nowrap text-grafite">
+            <p className="rounded-[3px] border border-grafite/50 px-2 py-0.5 text-[0.75rem] whitespace-nowrap text-grafite max-[22rem]:hidden">
               demo<span className="hidden sm:inline"> com tarefas fictícias</span>
             </p>
           )}
