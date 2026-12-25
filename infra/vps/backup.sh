@@ -42,6 +42,9 @@ avisar /start
   falha "o pg_dump falhou. Nenhum backup foi gravado."
 "${PG[@]}" pg_restore --list < "$TEMP/jarvis.dump" > "$TEMP/lista" ||
   falha "o dump está corrompido. Nenhum backup foi gravado."
+# O --list só lê o índice, no começo do arquivo. Este lê tudo, e pega um dump cortado.
+"${PG[@]}" pg_restore -f /dev/null < "$TEMP/jarvis.dump" ||
+  falha "o dump está incompleto. Nenhum backup foi gravado."
 grep -q 'TABLE DATA public tarefas ' "$TEMP/lista" ||
   falha "o dump não tem a tabela de tarefas. Nenhum backup foi gravado."
 

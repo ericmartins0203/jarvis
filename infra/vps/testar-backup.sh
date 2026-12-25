@@ -26,6 +26,9 @@ backups() { restic snapshots --json | jq length; }
 restic init --quiet
 sql "TRUNCATE tarefas"
 sql "INSERT INTO tarefas (id, texto, atualizada_em) VALUES (gen_random_uuid(), 'Tarefa fictícia do backup', now())"
+# Como o usuário do MCP: o dump leva as permissões dele, mas não o usuário.
+sql "DO \$\$ BEGIN CREATE ROLE jarvis_mcp NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END \$\$"
+sql "GRANT USAGE ON SCHEMA public TO jarvis_mcp; GRANT SELECT, INSERT ON tarefas TO jarvis_mcp"
 
 "$AQUI/backup.sh"
 [[ "$(backups)" == 1 ]] || errado "o backup não gerou um snapshot"
@@ -41,6 +44,19 @@ if JARVIS_PG="$TEMP/pg-quebrado" "$AQUI/backup.sh"; then errado "o dump quebrado
 [[ "$(backups)" == 1 ]] || errado "o dump quebrado virou snapshot"
 certo "dump que falha não vira backup"
 
+# Um dump cortado que termina "bem": o índice abre, os dados não.
+cat > "$TEMP/pg-cortado" <<'FIM'
+#!/usr/bin/env bash
+read -ra PG <<< "$PG_REAL"
+[[ "$1" == pg_dump ]] || exec "${PG[@]}" "$@"
+"${PG[@]}" "$@" | head -c -40 # por pipe, como no docker exec
+FIM
+chmod +x "$TEMP/pg-cortado"
+if saida="$(PG_REAL="${PG[*]}" JARVIS_PG="$TEMP/pg-cortado" "$AQUI/backup.sh" 2>&1)"; then errado "o dump cortado passou"; fi
+[[ "$saida" == *"o dump está incompleto"* ]] || errado "o dump cortado parou por outro motivo: $saida"
+[[ "$(backups)" == 1 ]] || errado "o dump cortado virou snapshot"
+certo "dump cortado não vira backup"
+
 "$AQUI/restaurar.sh" --teste
 certo "restauração de teste"
 
@@ -49,11 +65,14 @@ if echo nao | "$AQUI/restaurar.sh" --de-verdade; then errado "restaurou sem a co
 [[ "$(sql "SELECT texto FROM tarefas")" == "Mudou depois do backup" ]] || errado "mexeu no banco sem a confirmação"
 certo "sem a confirmação, nada muda"
 
+# Como num servidor novo, sem o usuário do MCP.
+sql "DROP OWNED BY jarvis_mcp; DROP ROLE jarvis_mcp"
 echo RESTAURAR | "$AQUI/restaurar.sh" --de-verdade
 [[ "$(sql "SELECT texto FROM tarefas")" == "Tarefa fictícia do backup" ]] || errado "o backup não voltou"
 guardado="$(sql "SELECT datname FROM pg_database WHERE datname LIKE 'jarvis_antes_%' ORDER BY 1 DESC LIMIT 1" postgres)"
 [[ "$(sql "SELECT texto FROM tarefas" "$guardado")" == "Mudou depois do backup" ]] || errado "o banco anterior não foi guardado"
-certo "restauração de verdade, com o banco anterior guardado"
+[[ "$(sql "SELECT has_table_privilege('jarvis_mcp', 'tarefas', 'INSERT')")" == t ]] || errado "as permissões do MCP não voltaram"
+certo "restauração de verdade, com o banco anterior guardado e as permissões do MCP"
 
 # Um backup vazio, com o banco cheio, não pode passar no teste.
 sql "CREATE TABLE guarda AS TABLE tarefas; TRUNCATE tarefas"

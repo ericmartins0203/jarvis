@@ -104,7 +104,8 @@ WantedBy=timers.target
 EOF_UNIDADE
 systemctl daemon-reload
 
-if [[ "$(restic snapshots --host jarvis --tag jarvis --json)" == "[]" ]]; then
+BACKUPS="$(restic snapshots --host jarvis --tag jarvis --json)" || falha "o restic não listou os backups. O timer não foi mexido."
+if [[ "$BACKUPS" == "[]" ]]; then
   systemctl start jarvis-backup || falha "o primeiro backup falhou. Veja: journalctl -u jarvis-backup"
 elif ! systemctl is-enabled --quiet jarvis-backup.timer 2>/dev/null; then
   # Servidor novo com backups antigos: um backup do banco vazio viraria o "último".

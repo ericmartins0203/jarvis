@@ -75,10 +75,12 @@ fi
 passo "Restaurando num banco à parte"
 "${ALVO[@]}" dropdb -U jarvis --if-exists jarvis_restaurado < /dev/null
 "${ALVO[@]}" createdb -U jarvis jarvis_restaurado < /dev/null
-OPCOES=(--exit-on-error --single-transaction)
-# O temporário não tem os outros usuários do banco: lá, as permissões ficam de fora.
-[[ "$MODO" != "--teste" ]] || OPCOES+=(--no-owner --no-acl)
-"${ALVO[@]}" pg_restore -U jarvis -d jarvis_restaurado "${OPCOES[@]}" < "$TEMP/jarvis.dump"
+# O dump traz as permissões do usuário do MCP, mas não o usuário. Num servidor
+# novo ele nasce sem login; quem dá a senha é a preparação do MCP.
+"${ALVO[@]}" psql -U jarvis -d postgres -Xq -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'jarvis_mcp') THEN CREATE ROLE jarvis_mcp NOLOGIN; END IF;
+END \$\$" < /dev/null
+"${ALVO[@]}" pg_restore -U jarvis -d jarvis_restaurado --exit-on-error --single-transaction < "$TEMP/jarvis.dump"
 
 passo "Conferindo"
 contar() { # contar BANCO TABELA comando...

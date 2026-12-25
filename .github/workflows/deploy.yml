@@ -74,6 +74,8 @@ jobs:
         with:
           persist-credentials: false
       # Entra na rede como máquina temporária, que some no fim do job.
+      # ATENÇÃO: ainda por tag, que o dono pode mover, e este passo recebe segredos.
+      # Fixe por SHA ANTES de cadastrar os segredos (docs/deploy.md, passo 1).
       - uses: tailscale/github-action@v4
         with:
           oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}

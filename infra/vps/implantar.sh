@@ -7,7 +7,7 @@
 #
 # Com USUARIO_GHCR, o token do GHCR vem pela entrada padrão e não fica gravado.
 # Se o app novo não ficar saudável, volta o anterior. A migração não volta.
-# A saída vai para o log PÚBLICO do Actions: nada de log do app aqui.
+# A saída vai para o log PÚBLICO do Actions: nada de log do app nem da migração.
 
 set -euo pipefail
 
@@ -65,9 +65,11 @@ compose "$TAG" pull --quiet --policy missing "${SERVICOS[@]}" || {
 }
 
 if [[ -z "$SO_APP" ]]; then
-  compose "$TAG" run --rm -T migrar </dev/null || {
+  # Um erro do Postgres pode citar o conteúdo de uma linha: fica só na VPS.
+  rm -f migracao.log
+  (umask 077 && compose "$TAG" run --rm -T migrar </dev/null >migracao.log 2>&1) || {
     desfazer_compose
-    falha "a migração falhou. O app não foi trocado; veja o banco antes de tentar de novo."
+    falha "a migração falhou. O app não foi trocado. O motivo está na VPS, em $PWD/migracao.log"
   }
 fi
 
