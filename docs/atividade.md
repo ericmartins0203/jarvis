@@ -1,6 +1,6 @@
 # Registro de atividade do Claude Code
 
-Um hook que anota, só neste computador, quando você trabalhou em qual projeto pelo Claude Code. É a base da futura tela de horas. Nada sai do notebook: não há envio, conta nem custo.
+Um hook que anota, só neste computador, quando você trabalhou em qual projeto pelo Claude Code. É a base das sugestões da [tela de horas](horas.md). Nada sai do notebook: não há envio, conta nem custo.
 
 ## O que grava
 
@@ -41,7 +41,7 @@ npm run atividade:resumo                  # os últimos 7 dias
 npm run atividade:resumo -- --dias 30
 ```
 
-O tempo é uma **estimativa**: a soma dos intervalos entre eventos do mesmo projeto, com até 15 minutos em cada um. Depois que a sessão termina, o tempo para, a não ser que outra esteja aberta no mesmo projeto. Uma sessão sem fim registrado vale como aberta só até 15 minutos depois do último evento. Duas sessões no mesmo projeto não somam em dobro; em projetos diferentes, cada um conta o seu.
+O tempo é uma **estimativa**: a soma dos intervalos entre eventos do mesmo projeto, com até 15 minutos em cada um. Depois que a sessão termina, o tempo para, a não ser que outra esteja aberta no mesmo projeto. Uma sessão sem fim registrado vale como aberta só até 15 minutos depois do último evento. A conta está em `atividade/calculo.mjs`, a mesma do app. Duas sessões no mesmo projeto não somam em dobro; em projetos diferentes, cada um conta o seu.
 
 ## Projetos próprios, apelidos e ignorados
 
