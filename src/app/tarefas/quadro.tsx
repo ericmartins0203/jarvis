@@ -3,7 +3,8 @@
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { dataCurta, dataPorExtenso, diaMes, prazoRelativo, somarDias } from "@/lib/tarefas/datas";
-import { formatarMinutos, type Prioridade, type Tarefa } from "@/lib/tarefas/parser";
+import { formatarMinutos } from "@/lib/tarefas/parser";
+import type { Prioridade, Tarefa } from "@/lib/tarefas/tipos";
 import {
   agruparPorPrazo,
   agruparPorProjeto,
@@ -16,24 +17,25 @@ import {
   semana,
   SEM_PROJETO,
 } from "@/lib/tarefas/visao";
+import { semanasAte, tarefasDoDia } from "@/lib/tarefas/calendario";
+import { GradeDaSemana, Navegacao, VistaMes } from "./calendario";
+import { ProvedorDeEdicao, useEdicao, useQuadroEditavel } from "./edicao";
 import { Faixa } from "./faixa";
 import { LinhaTarefa } from "./linha-tarefa";
 
-type Vista = "lista" | "semana" | "projetos";
+type Vista = "lista" | "semana" | "mes" | "projetos";
 
 const VISTAS: { id: Vista; nome: string }[] = [
   { id: "lista", nome: "Lista" },
   { id: "semana", nome: "Semana" },
+  { id: "mes", nome: "Mês" },
   { id: "projetos", nome: "Projetos" },
 ];
 
 interface Props {
   tarefas: Tarefa[];
   hoje: string;
-  atualizado?: string;
-  modificadoEm: string;
   fuso: string;
-  caminho: string;
   demo: boolean;
 }
 
@@ -69,12 +71,24 @@ function useEstadoNaUrl() {
     busca: params.get("q") ?? "",
     dia: params.get("dia") ?? undefined,
     semana: Number.parseInt(params.get("s") ?? "0", 10) || 0,
+    mes: Number.parseInt(params.get("m") ?? "0", 10) || 0,
     atualizar,
   };
 }
 
-export function Quadro({ tarefas, hoje, atualizado, modificadoEm, fuso, caminho, demo }: Props) {
+/** Digitando num campo, as teclas são do campo, não atalhos. */
+function digitando(alvo: EventTarget | null) {
+  const el = alvo as HTMLElement | null;
+  return Boolean(el?.closest("input, textarea, select, [contenteditable=true], dialog"));
+}
+
+export function Quadro({ tarefas: doServidor, hoje, fuso, demo }: Props) {
   const estado = useEstadoNaUrl();
+  const projetos = useMemo(
+    () => nomesDeProjetos(doServidor).filter((p) => p !== SEM_PROJETO),
+    [doServidor],
+  );
+  const { tarefas, edicao, editor, aviso, limparAviso } = useQuadroEditavel(doServidor, hoje, projetos);
   const [busca, setBusca] = useState(estado.busca);
 
   // A busca escreve na URL com um respiro, para não reescrever a cada tecla.
@@ -92,24 +106,60 @@ export function Quadro({ tarefas, hoje, atualizado, modificadoEm, fuso, caminho,
   );
   const resumo = useMemo(() => resumir(tarefas, hoje), [tarefas, hoje]);
   const faixa = useMemo(() => faixaDoTempo(visiveis, hoje), [visiveis, hoje]);
-  const projetos = useMemo(() => nomesDeProjetos(tarefas), [tarefas]);
-  const comAviso = tarefas.filter((t) => t.avisos.length > 0);
+  const opcoesDeProjeto = useMemo(() => nomesDeProjetos(tarefas), [tarefas]);
   const filtrando = Boolean(estado.projeto || estado.prio || estado.busca || estado.dia);
 
   const escolherDia = (dia: string) =>
     estado.atualizar({ dia: estado.dia === dia ? undefined : dia, v: undefined });
   const escolherProjeto = (projeto: string) => estado.atualizar({ projeto });
+  // A nova tarefa já vem com o dia e o projeto que estão filtrados.
+  const novaTarefa = () =>
+    edicao.nova({
+      prazo: estado.dia && estado.dia !== "atrasadas" ? estado.dia : undefined,
+      projeto: estado.projeto && estado.projeto !== SEM_PROJETO ? estado.projeto : undefined,
+    });
+
+  // "n" abre uma nova tarefa, fora dos campos de texto.
+  useEffect(() => {
+    const aoTeclar = (e: KeyboardEvent) => {
+      if (e.key !== "n" || e.metaKey || e.ctrlKey || e.altKey || digitando(e.target)) return;
+      e.preventDefault();
+      novaTarefa();
+    };
+    window.addEventListener("keydown", aoTeclar);
+    return () => window.removeEventListener("keydown", aoTeclar);
+  });
 
   return (
+    <ProvedorDeEdicao valor={edicao}>
     <main className="mx-auto max-w-[68rem] px-4 pt-6 pb-20 sm:px-8 sm:pt-10">
-      <header className="flex items-baseline justify-between gap-4">
+      <header className="flex items-center justify-between gap-4">
         <p className="text-[0.9375rem] font-extrabold tracking-[0.02em]">JARVIS</p>
-        {demo && (
-          <p className="rounded-[3px] border border-grafite/50 px-2 py-0.5 text-[0.75rem] text-grafite">
-            demo com tarefas fictícias
-          </p>
-        )}
+        <div className="flex items-center gap-3">
+          {demo && (
+            <p className="rounded-[3px] border border-grafite/50 px-2 py-0.5 text-[0.75rem] whitespace-nowrap text-grafite">
+              demo<span className="hidden sm:inline"> com tarefas fictícias</span>
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={novaTarefa}
+            title="Nova tarefa (atalho: n)"
+            className="rounded-[4px] bg-tinta px-3.5 py-1.5 text-[0.9375rem] font-semibold whitespace-nowrap text-fundo"
+          >
+            Nova tarefa
+          </button>
+        </div>
       </header>
+
+      {aviso && (
+        <p role="alert" className="mt-4 flex items-baseline justify-between gap-4 rounded-[4px] border border-oxido/60 px-3 py-2 text-[0.9375rem] text-oxido">
+          {aviso}
+          <button type="button" onClick={limparAviso} className="text-[0.8125rem] text-grafite hover:text-tinta">
+            Fechar
+          </button>
+        </p>
+      )}
 
       <section className="mt-8 sm:mt-12">
         <h1 className="text-[2.25rem] leading-[1.05] font-extrabold tracking-[-0.025em] sm:text-[3rem]">
@@ -160,7 +210,7 @@ export function Quadro({ tarefas, hoje, atualizado, modificadoEm, fuso, caminho,
               className="max-w-[11rem] rounded-[4px] border border-linha bg-superficie px-2 py-1"
             >
               <option value="">todos</option>
-              {projetos.map((p) => (
+              {opcoesDeProjeto.map((p) => (
                 <option key={p} value={p}>
                   {p}
                 </option>
@@ -220,9 +270,23 @@ export function Quadro({ tarefas, hoje, atualizado, modificadoEm, fuso, caminho,
           <VistaSemana
             tarefas={visiveis}
             hoje={hoje}
+            fuso={fuso}
             deslocamento={estado.semana}
             aoMudar={(s) => estado.atualizar({ s: s ? String(s) : undefined })}
             aoVerAtrasadas={() => estado.atualizar({ v: undefined, dia: "atrasadas" })}
+          />
+        )}
+        {estado.vista === "mes" && (
+          <VistaMes
+            tarefas={visiveis}
+            hoje={hoje}
+            deslocamento={estado.mes}
+            aoMudar={(m) => estado.atualizar({ m: m ? String(m) : undefined })}
+            aoAbrirSemana={(dia) => {
+              const s = semanasAte(hoje, dia);
+              estado.atualizar({ v: "semana", s: s ? String(s) : undefined });
+            }}
+            aoAbrirDia={(dia) => estado.atualizar({ v: undefined, dia })}
           />
         )}
         {estado.vista === "projetos" && (
@@ -230,40 +294,21 @@ export function Quadro({ tarefas, hoje, atualizado, modificadoEm, fuso, caminho,
         )}
       </div>
 
-      {comAviso.length > 0 && (
-        <details className="mt-12 max-w-[62ch] text-[0.875rem]">
-          <summary className="cursor-pointer text-oxido">
-            {plural(comAviso.length, "linha com campo fora do formato", "linhas com campo fora do formato")}
-          </summary>
-          <ul className="mt-2 space-y-1 text-grafite">
-            {comAviso.map((t) => (
-              <li key={t.id}>
-                Linha {t.linha}, “{t.texto}”: {t.avisos.join("; ")}.
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-
       <footer className="mt-12 max-w-[62ch] border-t border-linha pt-4 text-[0.8125rem] leading-relaxed text-grafite">
-        <p>
-          Lido de <code className="break-all">{caminho}</code>, alterado{" "}
-          {new Date(modificadoEm).toLocaleString("pt-BR", {
-            timeZone: fuso,
-            day: "2-digit",
-            month: "2-digit",
-            hour: "2-digit",
-            minute: "2-digit",
-          })}
-          {atualizado ? ` (atualizado no frontmatter em ${diaMes(atualizado)})` : ""}. Relê sozinho quando
-          você volta para esta aba.
-        </p>
-        <p className="mt-1">
-          Esta tela só mostra. Para criar, concluir ou adiar, peça ao JARVIS — a skill <code>tarefas</code>{" "}
-          continua sendo quem escreve no arquivo.
-        </p>
+        {demo ? (
+          <p>
+            Demo: as tarefas são fictícias e as mudanças ficam na memória do servidor, até ele reiniciar.
+          </p>
+        ) : (
+          <p>
+            Gravado no banco do JARVIS. Clique numa tarefa para editar; o círculo conclui. A tela relê
+            sozinha quando você volta para esta aba.
+          </p>
+        )}
       </footer>
     </main>
+    {editor}
+    </ProvedorDeEdicao>
   );
 }
 
@@ -342,7 +387,7 @@ function VistaLista({
         <Vazio>
           {todas.some((t) => !t.feita)
             ? "Nenhuma tarefa aberta com esses filtros."
-            : "Nenhuma tarefa aberta. Peça ao JARVIS para anotar a próxima."}
+            : "Nenhuma tarefa aberta. Crie a próxima em Nova tarefa."}
         </Vazio>
       )}
 
@@ -394,17 +439,20 @@ function VistaLista({
 function VistaSemana({
   tarefas,
   hoje,
+  fuso,
   deslocamento,
   aoMudar,
   aoVerAtrasadas,
 }: {
   tarefas: Tarefa[];
   hoje: string;
+  fuso: string;
   deslocamento: number;
   aoMudar: (s: number) => void;
   aoVerAtrasadas: () => void;
 }) {
-  const dias = semana(tarefas, somarDias(hoje, deslocamento * 7));
+  const edicao = useEdicao();
+  const dias = useMemo(() => semana(tarefas, somarDias(hoje, deslocamento * 7)), [tarefas, hoje, deslocamento]);
   const deAntes = deslocamento === 0
     ? tarefas.filter((t) => !t.feita && t.prazo && t.prazo < dias[0].data)
     : [];
@@ -412,25 +460,13 @@ function VistaSemana({
 
   return (
     <div>
-      <div className="mb-5 flex flex-wrap items-baseline gap-x-4 gap-y-2">
-        <h2 className="text-[1.3125rem] font-bold tracking-[-0.01em]">
-          {diaMes(dias[0].data)} a {diaMes(dias[6].data)}
-        </h2>
-        {total > 0 && <span className="text-[0.875rem] text-grafite">{formatarMinutos(total)} estimadas</span>}
-        <div className="ml-auto flex gap-1 text-[0.875rem]">
-          <button type="button" onClick={() => aoMudar(deslocamento - 1)} className="rounded-[4px] border border-linha px-2.5 py-1 hover:bg-superficie">
-            Semana anterior
-          </button>
-          {deslocamento !== 0 && (
-            <button type="button" onClick={() => aoMudar(0)} className="rounded-[4px] border border-linha px-2.5 py-1 hover:bg-superficie">
-              Esta semana
-            </button>
-          )}
-          <button type="button" onClick={() => aoMudar(deslocamento + 1)} className="rounded-[4px] border border-linha px-2.5 py-1 hover:bg-superficie">
-            Próxima semana
-          </button>
-        </div>
-      </div>
+      <Navegacao
+        titulo={`${diaMes(dias[0].data)} a ${diaMes(dias[6].data)}`}
+        detalhe={total > 0 ? `${formatarMinutos(total)} estimadas` : undefined}
+        nome="semana"
+        atual={deslocamento === 0}
+        aoMudar={(d) => aoMudar(d === 0 ? 0 : deslocamento + d)}
+      />
 
       {deAntes.length > 0 && (
         <p className="mb-4 text-[0.9375rem]">
@@ -441,7 +477,11 @@ function VistaSemana({
         </p>
       )}
 
-      <div className="grid gap-x-3 gap-y-6 md:grid-cols-7">
+      <div className="hidden md:block">
+        <GradeDaSemana tarefas={tarefas} dias={dias} hoje={hoje} fuso={fuso} />
+      </div>
+      {/* No celular, sete colunas de horário não cabem: a semana vira uma lista por dia. */}
+      <div className="grid gap-y-6 md:hidden">
         {dias.map((d) => {
           const ehHoje = d.data === hoje;
           return (
@@ -453,13 +493,26 @@ function VistaSemana({
                   <span className={ehHoje ? "font-semibold" : "text-grafite"}>{dataCurta(d.data).split(" ")[0]}</span>{" "}
                   <span className="font-bold">{d.data.slice(8)}</span>
                 </span>
-                {d.estMin > 0 && <span className="text-[0.75rem] text-grafite">{formatarMinutos(d.estMin)}</span>}
+                <span className="flex items-baseline gap-2">
+                  {d.estMin > 0 && <span className="text-[0.75rem] text-grafite">{formatarMinutos(d.estMin)}</span>}
+                  {edicao && (
+                    <button
+                      type="button"
+                      onClick={() => edicao.nova({ prazo: d.data })}
+                      aria-label={`Nova tarefa em ${dataPorExtenso(d.data)}`}
+                      title="Nova tarefa neste dia"
+                      className="rounded-[3px] px-1 text-[1rem] leading-none text-grafite hover:bg-superficie hover:text-tinta"
+                    >
+                      +
+                    </button>
+                  )}
+                </span>
               </h3>
               {d.abertas.length === 0 && d.feitas.length === 0 ? (
                 <p className="pt-2 text-[0.8125rem] text-grafite">Nenhum prazo</p>
               ) : (
                 <ul>
-                  {[...d.abertas, ...d.feitas].map((t) => (
+                  {tarefasDoDia(tarefas, d.data).map((t) => (
                     <LinhaTarefa key={t.id} t={t} hoje={hoje} semPrazo compacta />
                   ))}
                 </ul>

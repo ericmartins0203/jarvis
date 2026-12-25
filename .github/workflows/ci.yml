@@ -8,6 +8,23 @@ on:
 jobs:
   verificar:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_USER: jarvis
+          POSTGRES_PASSWORD: jarvis
+          POSTGRES_DB: jarvis
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U jarvis -d jarvis"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://jarvis:jarvis@127.0.0.1:5432/jarvis
+      DATABASE_URL_TESTE: postgresql://jarvis:jarvis@127.0.0.1:5432/jarvis
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -15,28 +32,45 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Migrações
+        run: npx prisma migrate deploy
+      - name: As migrações batem com o schema
+        run: npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
       - run: npm test
       - run: npm run typecheck
       - run: npm run build
 
-  # A imagem Docker sobe e responde, com as tarefas fictícias montadas como vault.
+  # As imagens sobem com o compose de verdade: banco, migração e app.
   imagem:
     runs-on: ubuntu-latest
     env:
-      SECOND_BRAIN_PATH: ./fixtures/demo
-      JARVIS_DEMO: "1"
+      POSTGRES_PASSWORD: senhadoci
     steps:
       - uses: actions/checkout@v4
-      - name: Build da imagem e container no ar
-        run: docker compose up -d --build --wait --wait-timeout 120
-      - name: API responde no modo demo
-        run: curl -fsS http://127.0.0.1:3000/api/tarefas | jq -e '.modo == "demo" and (.tarefas | length) > 0'
-      - name: Vault só leitura
+      - name: Build das imagens e containers no ar
         run: |
-          if docker compose exec -T app touch /vault/teste; then
-            echo "O container conseguiu escrever no vault."
+          docker compose up -d --build
+          for i in $(seq 1 60); do
+            estado=$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose ps -q app)" 2>/dev/null || true)
+            [ "$estado" = healthy ] && exit 0
+            sleep 3
+          done
+          echo "O app não ficou saudável."
+          exit 1
+      - name: A migração rodou e terminou bem
+        run: test "$(docker inspect -f '{{.State.ExitCode}}' "$(docker compose ps -aq migrar)")" = 0
+      - name: O app lê do banco (data e hora sem escorregar)
+        run: |
+          docker compose exec -T db psql -U jarvis -d jarvis -c \
+            "INSERT INTO tarefas (id, texto, data, hora, atualizada_em) VALUES (gen_random_uuid(), 'Tarefa fictícia do CI', '2026-12-31', '23:30', now())"
+          curl -fsS http://127.0.0.1:3000/api/tarefas \
+            | jq -e '.modo == "banco" and (.tarefas | map(select(.texto == "Tarefa fictícia do CI" and .prazo == "2026-12-31" and .hora == "23:30")) | length) == 1'
+      - name: O app não escreve nos próprios arquivos
+        run: |
+          if docker compose exec -T app touch /app/teste; then
+            echo "O container do app conseguiu escrever em /app."
             exit 1
           fi
-      - name: Logs do container
+      - name: Logs
         if: always()
-        run: docker compose logs app
+        run: docker compose logs

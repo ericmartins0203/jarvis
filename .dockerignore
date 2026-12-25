@@ -13,6 +13,7 @@ docs/
 infra/
 *.tsbuildinfo
 next-env.d.ts
+src/generated/
 Dockerfile
 compose.yaml
 .dockerignore

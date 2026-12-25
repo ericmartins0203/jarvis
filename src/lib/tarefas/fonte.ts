@@ -1,38 +1,23 @@
 import "server-only";
 
-import { readFile, stat } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
-import { FUSO_PADRAO, hojeNoFuso, somarDias } from "./datas";
-import { lerTarefas, type ArquivoDeTarefas } from "./parser";
+import { banco, bancoConfigurado } from "@/lib/banco";
+import { lerDemo } from "./arquivo";
+import { FUSO_PADRAO, hojeNoFuso } from "./datas";
+import type { Repositorio } from "./repositorio";
+import { RepositorioNoBanco } from "./repositorio-banco";
+import { RepositorioEmMemoria } from "./repositorio-memoria";
+import type { Tarefa } from "./tipos";
 
-// De onde vêm as tarefas: o tarefas.md do clone local do second brain
-// (SECOND_BRAIN_PATH) ou, no modo demo, um arquivo fictício deste repo.
-// O app só lê. Quem escreve no tarefas.md continua sendo a skill `tarefas`.
+// De onde a tela lê e onde grava: o Postgres (DATABASE_URL) ou, no modo
+// demo, tarefas fictícias na memória do servidor.
 
-const DEMO = path.join(process.cwd(), "fixtures", "demo", "tarefas.md");
+export type Modo = "banco" | "demo";
 
 export type Fonte =
-  | {
-      ok: true;
-      modo: "vault" | "demo";
-      caminho: string;
-      arquivo: ArquivoDeTarefas;
-      /** Última modificação do arquivo no disco, em ISO. */
-      modificadoEm: string;
-      hoje: string;
-      fuso: string;
-    }
-  | {
-      ok: false;
-      motivo: "sem-caminho" | "nao-encontrado" | "erro-leitura";
-      caminho?: string;
-      detalhe?: string;
-      hoje: string;
-      fuso: string;
-    };
+  | { ok: true; modo: Modo; tarefas: Tarefa[]; hoje: string; fuso: string }
+  | { ok: false; motivo: "sem-banco" | "erro-banco"; detalhe?: string; hoje: string; fuso: string };
 
-function fusoConfigurado(): string {
+export function fusoConfigurado(): string {
   const fuso = process.env.JARVIS_TZ?.trim() || FUSO_PADRAO;
   try {
     new Intl.DateTimeFormat("en-CA", { timeZone: fuso });
@@ -43,54 +28,47 @@ function fusoConfigurado(): string {
   }
 }
 
+export function hoje(): string {
+  return hojeNoFuso(fusoConfigurado());
+}
+
 export function modoDemo(): boolean {
   return ["1", "true", "sim"].includes((process.env.JARVIS_DEMO ?? "").trim().toLowerCase());
 }
 
-/** Caminho do tarefas.md a partir do SECOND_BRAIN_PATH (pasta do vault ou o próprio .md). */
-export function caminhoDoArquivo(valor: string | undefined): string | undefined {
-  const bruto = valor?.trim();
-  if (!bruto) return undefined;
-  const expandido = bruto === "~" || bruto.startsWith("~/")
-    ? path.join(os.homedir(), bruto.slice(1))
-    : bruto;
-  const absoluto = path.resolve(expandido);
-  return absoluto.endsWith(".md") ? absoluto : path.join(absoluto, "tarefas.md");
+const global = globalThis as { jarvisDemo?: Promise<RepositorioEmMemoria> };
+
+/** A demo começa com as tarefas de fixtures/demo e guarda as mudanças até o servidor reiniciar. */
+function repositorioDaDemo(): Promise<RepositorioEmMemoria> {
+  global.jarvisDemo ??= lerDemo(hoje()).then(
+    ({ tarefas }) => new RepositorioEmMemoria(tarefas.map(({ linha, ...t }) => ({ ...t, id: `demo-${linha}` }))),
+  );
+  return global.jarvisDemo;
 }
 
-/** No demo, `{{hoje}}`, `{{hoje+3}}` e `{{hoje-2}}` viram datas reais, para a demo nunca envelhecer. */
-export function resolverDatasDaDemo(md: string, hoje: string): string {
-  return md.replace(/\{\{hoje([+-]\d+)?\}\}/g, (_, n?: string) => somarDias(hoje, n ? Number(n) : 0));
+export async function repositorio(): Promise<Repositorio> {
+  if (modoDemo()) return repositorioDaDemo();
+  return new RepositorioNoBanco(banco());
 }
 
 export async function carregarTarefas(): Promise<Fonte> {
   const fuso = fusoConfigurado();
-  const hoje = hojeNoFuso(fuso);
+  const dia = hojeNoFuso(fuso);
   const demo = modoDemo();
-  const caminho = demo ? DEMO : caminhoDoArquivo(process.env.SECOND_BRAIN_PATH);
-
-  if (!caminho) return { ok: false, motivo: "sem-caminho", hoje, fuso };
-
+  if (!demo && !bancoConfigurado()) return { ok: false, motivo: "sem-banco", hoje: dia, fuso };
   try {
-    const [conteudo, info] = await Promise.all([readFile(caminho, "utf8"), stat(caminho)]);
-    return {
-      ok: true,
-      modo: demo ? "demo" : "vault",
-      caminho,
-      arquivo: lerTarefas(demo ? resolverDatasDaDemo(conteudo, hoje) : conteudo),
-      modificadoEm: info.mtime.toISOString(),
-      hoje,
-      fuso,
-    };
+    const repo = await repositorio();
+    return { ok: true, modo: demo ? "demo" : "banco", tarefas: await repo.listar(dia), hoje: dia, fuso };
   } catch (erro) {
-    const codigo = (erro as NodeJS.ErrnoException).code;
-    return {
-      ok: false,
-      motivo: codigo === "ENOENT" ? "nao-encontrado" : "erro-leitura",
-      caminho,
-      detalhe: codigo ?? (erro as Error).message,
-      hoje,
-      fuso,
-    };
+    console.error("[jarvis] não deu para ler as tarefas:", erro);
+    return { ok: false, motivo: "erro-banco", detalhe: resumoDoErro(erro), hoje: dia, fuso };
   }
+}
+
+/** Uma linha que ajude a achar o problema, sem a URL do banco (que leva a senha). */
+function resumoDoErro(erro: unknown): string {
+  const e = erro as { code?: string; message?: string; cause?: { code?: string } };
+  const codigo = e.cause?.code ?? e.code;
+  const msg = (e.message ?? String(erro)).split("\n").find((l) => l.trim()) ?? "";
+  return [codigo, msg.replace(/postgres(ql)?:\/\/\S+/g, "postgresql://…")].filter(Boolean).join(": ").slice(0, 240);
 }
