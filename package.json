@@ -15,6 +15,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "importar": "tsx scripts/importar.ts",
+    "atividade:instalar": "node atividade/instalar.mjs",
+    "atividade:remover": "node atividade/instalar.mjs --remover",
+    "atividade:resumo": "node atividade/resumo.mjs",
     "postinstall": "prisma generate",
     "migrar": "prisma migrate deploy"
   },
