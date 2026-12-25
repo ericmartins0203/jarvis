@@ -77,6 +77,13 @@ jobs:
           url='http://127.0.0.1:3000/api/agenda?de=2026-12-21&ate=2026-12-27'
           curl -fsS "$url" | jq -e '.estado == "nao-configurada" and .eventos == []'
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: exemplo.invalid' "$url")" = 403
+      - name: Páginas e APIs só respondem pelo endereço deste aparelho
+        run: |
+          for r in / /horas /tarefas /agenda /api/tarefas; do
+            test "$(curl -s -o /tmp/r.txt -w '%{http_code}' -H 'Host: exemplo.invalid' "http://127.0.0.1:3000$r")" = 403
+            grep -q 'Abra o JARVIS por http://localhost:3000' /tmp/r.txt
+            test "$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:3000$r")" = 200
+          done
       - name: O app não escreve nos próprios arquivos
         run: |
           if docker compose exec -T app touch /app/teste; then
@@ -85,6 +92,8 @@ jobs:
           fi
       - name: Sem o registro de atividade, as horas abrem sem sugestões
         run: |
+          docker inspect -f '{{range .Mounts}}{{if eq .Destination "/atividade"}}{{.Source}}{{end}}{{end}}' "$(docker compose ps -q app)" \
+            | grep -q '/infra/atividade-vazia$'
           test "$(curl -s -o /tmp/horas.html -w '%{http_code}' http://127.0.0.1:3000/horas)" = 200
           grep -q 'o registro de atividade não está ligado ao app' /tmp/horas.html
           ! grep -q 'Horas da semana' /tmp/inicio.html
@@ -116,6 +125,18 @@ jobs:
         run: |
           if JARVIS_ATIVIDADE="$HOME/nao-existe" docker compose up -d --no-deps app; then exit 1; fi
           test ! -e "$HOME/nao-existe"
+          docker compose up -d --no-deps --wait app
+      - name: Só com os dois arquivos do compose, como na VPS, o app sobe igual
+        run: |
+          mkdir /tmp/vps
+          cp compose.yaml compose.vps.yaml /tmp/vps/
+          export JARVIS_TAG=ci
+          docker tag jarvis-app ghcr.io/ericmartins0203/jarvis-app:ci
+          vps() { docker compose -f /tmp/vps/compose.yaml -f /tmp/vps/compose.vps.yaml "$@"; }
+          vps up -d --no-deps --wait app
+          docker inspect -f '{{range .Mounts}}{{if eq .Destination "/atividade"}}{{.Source}}{{end}}{{end}}' "$(vps ps -q app)" \
+            | grep -qx /dev/null
+          curl -fsS http://127.0.0.1:3000/horas | grep -q 'o registro de atividade não está ligado ao app'
           docker compose up -d --no-deps --wait app
       # Até aqui, sem MCP_DB_PASSWORD: o app sobe sem o MCP configurado.
       - uses: actions/setup-node@v4
@@ -170,7 +191,9 @@ jobs:
           JARVIS_TAG=ci docker compose -f compose.yaml -f compose.vps.yaml config --format json \
             | jq -e '(.services.db | has("ports") | not)
                 and ([.services.app.ports[].host_ip] == ["127.0.0.1"])
-                and ([.services[] | has("build")] | any | not)'
+                and ([.services[] | has("build")] | any | not)
+                and ([.services.app.volumes[].source] == ["/dev/null"])
+                and (.services.app.environment.JARVIS_ATIVIDADE == "")'
       - name: Instala o restic
         run: sudo apt-get update -q && sudo apt-get install -y -q restic
       - run: docker compose up -d --build --wait app
