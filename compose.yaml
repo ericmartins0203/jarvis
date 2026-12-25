@@ -1,0 +1,35 @@
+# JARVIS no notebook, em Docker. Guia: docs/local.md
+#
+#   docker compose up -d --build   # sobe (e refaz a imagem se o código mudou)
+#   docker compose logs -f app     # acompanha
+#   docker compose down            # desliga
+#
+# O SECOND_BRAIN_PATH vem do arquivo .env, na raiz deste projeto. É o mesmo
+# que o `npm run dev` lê, então um arquivo serve para os dois.
+
+name: jarvis
+
+services:
+  app:
+    build: .
+    image: jarvis-app
+    restart: unless-stopped
+    ports:
+      # Só no próprio notebook. O acesso de fora vem depois, pelo Tailscale.
+      - "127.0.0.1:${JARVIS_PORTA:-3000}:3000"
+    environment:
+      JARVIS_TZ: ${JARVIS_TZ:-America/Sao_Paulo}
+      JARVIS_DEMO: ${JARVIS_DEMO:-}
+    volumes:
+      # A pasta do vault (não o tarefas.md sozinho: o git pull troca o
+      # arquivo, e a montagem de um arquivo continuaria vendo o antigo).
+      # read_only: o app não consegue escrever no vault, nem por engano.
+      - type: bind
+        source: ${SECOND_BRAIN_PATH:?defina SECOND_BRAIN_PATH no .env (veja docs/local.md)}
+        target: /vault
+        read_only: true
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
