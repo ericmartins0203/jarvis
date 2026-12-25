@@ -114,6 +114,7 @@ jobs:
           mcp="docker compose -f $PWD/compose.yaml run --rm -T --no-deps mcp"
           npm run -s mcp:provar -- $mcp
           docker compose exec -T db psql -U jarvis -d jarvis -Atc "SELECT DISTINCT origem FROM mudancas" | grep -qx mcp
+          sleep 3
           test -z "$(docker ps -q --filter name=jarvis-mcp-run)"
           docker compose stop db
           npm run -s mcp:provar -- --sem-banco $mcp
