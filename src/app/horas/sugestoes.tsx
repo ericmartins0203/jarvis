@@ -79,7 +79,7 @@ export function Sugestoes({ sugestoes, decididas, hojeAteAgora, ocupado, executa
         </div>
       ))}
 
-      <ConfirmarTodas sugestoes={sugestoes} ocupado={ocupado} aplicar={aplicar} />
+      <ConfirmarTodas sugestoes={sugestoes} gravadas={gravadas} ocupado={ocupado} aplicar={aplicar} />
 
       {hojeAteAgora.length > 0 && (
         <div className="mt-5">
@@ -219,18 +219,28 @@ function LinhaDeSugestao({ s, resultado, ocupado, aplicar }: {
   );
 }
 
+const somaDe = (lista: { minutos: number }[]) => formatarMinutos(lista.reduce((t, { minutos }) => t + minutos, 0));
+
 /** Fica depois da lista: abrir, confirmar e mostrar o resultado não mexem no que está acima. */
-function ConfirmarTodas({ sugestoes, ocupado, aplicar }: { sugestoes: Sugestao[]; ocupado: boolean; aplicar: Aplicar }) {
+function ConfirmarTodas({ sugestoes, gravadas, ocupado, aplicar }: {
+  sugestoes: Sugestao[];
+  /** O que já está decidido, por dia e projeto. */
+  gravadas: Map<string, Hora>;
+  ocupado: boolean;
+  aplicar: Aplicar;
+}) {
   const [caixa, focarNaCaixa] = useFocoNoLugar<HTMLDivElement>();
   const [aberto, setAberto] = useState(false);
   // Onde já há horas lançadas, confirmar soma em dobro: só uma a uma, com o aviso à vista.
   const livres = sugestoes.filter((s) => s.jaLancado === 0);
-  const agora = { n: livres.length, total: formatarMinutos(livres.reduce((t, s) => t + s.minutos, 0)), deFora: sugestoes.length - livres.length };
+  const agora = { n: livres.length, total: somaDe(livres), deFora: sugestoes.length - livres.length, lugares: livres.map(lugar) };
   const [feito, setFeito] = useState<typeof agora>();
   const pronto = feito && agora.n < 2 ? feito : undefined;
   if (!pronto && agora.n < (aberto ? 1 : 2)) return null;
 
   const { n, total, deFora } = pronto ?? agora;
+  // O resultado é o que está gravado, não o que se pediu: outra aba pode ter decidido antes, ou alguém desfeito depois.
+  const confirmadas = (pronto?.lugares ?? []).flatMap((l) => gravadas.get(l) ?? []).filter((h) => h.minutos > 0);
   const confirmar = () =>
     aplicar(livres.map((s) => ({ ...s, gravar: s.minutos })), (r) => {
       // Recusado, a pergunta fecha: os números podem ter mudado, e o segundo clique não confirma os novos.
@@ -259,7 +269,9 @@ function ConfirmarTodas({ sugestoes, ocupado, aplicar }: { sugestoes: Sugestao[]
       </div>
       {pronto && (
         <p className="absolute inset-x-0 top-0 flex min-h-9 items-center text-grafite">
-          {n === 1 ? "1 confirmada" : `${n} confirmadas`}, {total} no total.
+          {confirmadas.length === 0
+            ? "Nenhuma foi confirmada."
+            : `${confirmadas.length === 1 ? "1 confirmada" : `${confirmadas.length} confirmadas`}, ${somaDe(confirmadas)} no total.`}
         </p>
       )}
     </div>

@@ -5,7 +5,7 @@ import type { Ciencia, Hora } from "@/lib/horas/tipos";
 import { dataPorExtenso } from "@/lib/tarefas/datas";
 import { formatarMinutos } from "@/lib/tarefas/parser";
 import { apagarHora, salvarHora, type Resposta } from "./acoes";
-import { Alternar } from "./duplo-clique";
+import { Alternar, soltarBotao } from "./duplo-clique";
 
 export type AlvoDeHora = { tipo: "nova"; data: string } | { tipo: "editar"; hora: Hora };
 
@@ -51,10 +51,15 @@ export function EditorDeHora({ alvo, noRegistro, hoje, projetos, aoFechar }: {
     primeiro.current?.focus();
   }, []);
 
+  /** Fechar por um botão ou Enter daqui. O Esc fica com o navegador: devolve o foco a quem abriu. */
+  const fechar = () => {
+    dialogo.current?.close();
+    soltarBotao();
+  };
   const enviar = (acao: () => Promise<Resposta>) =>
     iniciar(async () => {
       const r = await acao().catch(semResposta);
-      if (r.ok) dialogo.current?.close();
+      if (r.ok) fechar();
       else setFalhou(r);
     });
   /** `aceito` é o aviso de tempo em dobro que a pessoa mandou somar mesmo assim. Só vem do botão do aviso, nunca do Enter. */
@@ -88,7 +93,7 @@ export function EditorDeHora({ alvo, noRegistro, hoje, projetos, aoFechar }: {
           <h2 id={`${id}-titulo`} className="text-[1.3125rem] font-bold tracking-[-0.01em]">
             {h ? "Editar horas" : "Lançar horas"}
           </h2>
-          <button type="button" onClick={() => dialogo.current?.close()} className="text-[0.875rem] text-grafite hover:text-tinta">
+          <button type="button" onClick={fechar} className="text-[0.875rem] text-grafite hover:text-tinta">
             Fechar
           </button>
         </div>
@@ -197,7 +202,7 @@ export function EditorDeHora({ alvo, noRegistro, hoje, projetos, aoFechar }: {
           <button type="submit" disabled={ocupado} className="rounded-[4px] bg-tinta px-4 py-1.5 font-semibold text-fundo disabled:opacity-60">
             {h ? "Salvar" : "Lançar"}
           </button>
-          <button type="button" onClick={() => dialogo.current?.close()} className="rounded-[4px] px-3 py-1.5 text-grafite hover:text-tinta">
+          <button type="button" onClick={fechar} className="rounded-[4px] px-3 py-1.5 text-grafite hover:text-tinta">
             Cancelar
           </button>
           {h && (

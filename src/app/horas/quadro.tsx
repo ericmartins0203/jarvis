@@ -68,7 +68,7 @@ export function QuadroDeHoras({ segunda, semana, outras, cronometro, registro, p
 
   return (
     <>
-      <main className="mx-auto max-w-[68rem] px-4 pt-6 pb-20 sm:px-8 sm:pt-10">
+      <main onClickCapture={barrarRepetido} tabIndex={-1} className="mx-auto max-w-[68rem] px-4 pt-6 pb-20 outline-none sm:px-8 sm:pt-10">
         <header className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-4 sm:gap-6">
             <Link href="/" title="Página inicial" className="text-[0.9375rem] font-extrabold tracking-[0.02em]">
@@ -126,16 +126,14 @@ export function QuadroDeHoras({ segunda, semana, outras, cronometro, registro, p
             aoMudar={(d) => irPara(d === 0 ? atual : somarDias(segunda, d * 7))}
           />
           {/* Antes da grade e dos avisos: o que está acima da lista não pode mudar de altura quando se decide. */}
-          <div onClickCapture={barrarRepetido}>
-            <Sugestoes
-              key={segunda}
-              sugestoes={semana.sugestoes}
-              decididas={semana.decididas}
-              hojeAteAgora={semana.hojeAteAgora}
-              ocupado={ocupado}
-              executar={executar}
-            />
-          </div>
+          <Sugestoes
+            key={segunda}
+            sugestoes={semana.sugestoes}
+            decididas={semana.decididas}
+            hojeAteAgora={semana.hojeAteAgora}
+            ocupado={ocupado}
+            executar={executar}
+          />
           <AvisoDoRegistro {...registro} />
           {outras.length > 0 && (
             <p className="mt-6 text-[0.9375rem]">
@@ -214,7 +212,7 @@ function Lancamentos({ titulo, horas, aoAbrir }: { titulo?: string; horas: Hora[
       {titulo && <h2 className="text-[1.3125rem] font-bold tracking-[-0.01em]">{titulo}</h2>}
       <ul className="mt-2 max-w-[46rem] divide-y divide-linha border-y border-linha">
         {horas.map((h) => (
-          <li key={h.id}>
+          <li key={h.id} tabIndex={-1}>
             <button
               type="button"
               onClick={() => aoAbrir(h)}
