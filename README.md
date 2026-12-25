@@ -2,9 +2,15 @@
 
 Assistente pessoal que roda no meu notebook (e, depois, numa VPS), ao lado do meu second brain (um repositório privado em Git + Markdown). Este repositório tem só o código: nenhum dado pessoal entra aqui.
 
-![Tarefas no modo demo](docs/tarefas-demo.png)
+![Página inicial no modo demo](docs/inicio-demo.png)
 
 ## O que já faz
+
+**Página inicial** (`/`): o dia de relance, só com o que o app sabe de verdade.
+
+- atrasadas, tarefas de hoje, próximos eventos, carga do dia e os próximos 7 dias; dá para criar, editar e concluir ali mesmo;
+- um robô de partículas em three.js que segue o mouse e entra em alerta quando há atrasadas. Ele é desenhado por código (`src/lib/robo/busto.ts`) e trocável: a cena aceita qualquer `FonteDePontos`;
+- com movimento reduzido no sistema, o robô fica parado; sem WebGL, a página fecha o espaço e segue normal.
 
 **Tarefas** (`/tarefas`), gravadas num Postgres:
 

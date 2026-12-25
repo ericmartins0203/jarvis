@@ -65,6 +65,11 @@ jobs:
             "INSERT INTO tarefas (id, texto, data, hora, atualizada_em) VALUES (gen_random_uuid(), 'Tarefa fictícia do CI', '2026-12-31', '23:30', now())"
           curl -fsS http://127.0.0.1:3000/api/tarefas \
             | jq -e '.modo == "banco" and (.tarefas | map(select(.texto == "Tarefa fictícia do CI" and .prazo == "2026-12-31" and .hora == "23:30")) | length) == 1'
+      - name: A página inicial abre com a tarefa do banco, sem redirecionar
+        run: |
+          test "$(curl -s -o /tmp/inicio.html -w '%{http_code}' http://127.0.0.1:3000/)" = 200
+          grep -q 'Próximos dias' /tmp/inicio.html
+          grep -q 'Tarefa fictícia do CI' /tmp/inicio.html
       - name: Sem credencial do Google, a agenda fica quieta e só responde a este aparelho
         run: |
           url='http://127.0.0.1:3000/api/agenda?de=2026-12-21&ate=2026-12-27'

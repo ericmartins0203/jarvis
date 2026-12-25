@@ -22,6 +22,7 @@ const rotulo = "mb-1 block text-[0.8125rem] font-semibold";
 /** Criar ou editar uma tarefa, num diálogo modal. */
 export function EditorDeTarefa({ alvo, hoje, projetos, aoFechar }: Props) {
   const dialogo = useRef<HTMLDialogElement>(null);
+  const campoTexto = useRef<HTMLTextAreaElement>(null);
   const [estado, salvar, salvando] = useActionState<Resposta | null, FormData>(salvarTarefa, null);
   const t = alvo.tipo === "editar" ? alvo.tarefa : undefined;
   const padrao = alvo.tipo === "nova" ? alvo.padrao : undefined;
@@ -36,6 +37,8 @@ export function EditorDeTarefa({ alvo, hoje, projetos, aoFechar }: Props) {
 
   useEffect(() => {
     dialogo.current?.showModal();
+    // O showModal() leva o foco para o primeiro botão ("Fechar"): digitar um espaço fecharia o diálogo.
+    campoTexto.current?.focus();
   }, []);
 
   useEffect(() => {
@@ -92,11 +95,11 @@ export function EditorDeTarefa({ alvo, hoje, projetos, aoFechar }: Props) {
           <textarea
             id={`${id}-texto`}
             name="texto"
+            ref={campoTexto}
             required
             rows={2}
             maxLength={500}
             defaultValue={t?.texto}
-            autoFocus
             onKeyDown={(e) => {
               // Enter salva; Shift+Enter quebra a linha.
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {

@@ -4,9 +4,10 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { eventosDoDia } from "@/lib/agenda/dia";
 import type { RespostaAgenda } from "@/lib/agenda/tipos";
 import { horaEncaixada, mesDeslocado, montarDia, semanasDoMes, tarefasDoDia, type Bloco } from "@/lib/tarefas/calendario";
-import { dataPorExtenso, hojeNoFuso, horaDosMinutos, mesPorExtenso, minutosDaHora, nomeCurtoDoDia } from "@/lib/tarefas/datas";
+import { dataPorExtenso, horaDosMinutos, mesPorExtenso, minutosDaHora, nomeCurtoDoDia } from "@/lib/tarefas/datas";
 import type { Tarefa } from "@/lib/tarefas/tipos";
 import type { DiaDaSemana } from "@/lib/tarefas/visao";
+import { useAgora } from "@/components/usar-agora";
 import { useEdicao } from "./edicao";
 import { BlocoDeEvento, EtiquetaDeEvento, linhasDoDia, MarcaDeFeriado, useFeriados } from "./evento";
 
@@ -258,22 +259,6 @@ export function VistaMes({
 }
 
 /* ---------- Semana ---------- */
-
-/** O minuto do dia, agora, no fuso do JARVIS. Só no navegador, para não divergir do servidor. */
-function useAgora(fuso: string) {
-  const [agora, setAgora] = useState<{ dia: string; min: number } | null>(null);
-  useEffect(() => {
-    const ler = () => {
-      const d = new Date();
-      const hora = new Intl.DateTimeFormat("en-GB", { timeZone: fuso, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-      setAgora({ dia: hojeNoFuso(fuso, d), min: minutosDaHora(hora.format(d)) });
-    };
-    ler();
-    const id = setInterval(ler, 60_000);
-    return () => clearInterval(id);
-  }, [fuso]);
-  return agora;
-}
 
 export function GradeDaSemana({
   tarefas,
