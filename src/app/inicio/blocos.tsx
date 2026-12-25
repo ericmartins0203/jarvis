@@ -2,16 +2,16 @@
 
 import Link from "next/link";
 import type { Evento, RespostaAgenda } from "@/lib/agenda/tipos";
-import { agendaTemDados, proximosEventos, type ProximoDia, type ResumoDoDia } from "@/lib/inicio/resumo";
+import { agendaTemDados, proximosEventos, repartirLinhas, type ProximoDia, type ResumoDoDia } from "@/lib/inicio/resumo";
 import { dataCurta, dataPorExtenso, diasEntre, minutosDaHora, nomeCurtoDoDia, prazoRelativo } from "@/lib/tarefas/datas";
 import { formatarMinutos } from "@/lib/tarefas/parser";
 import type { Tarefa } from "@/lib/tarefas/tipos";
 import { LinhaTarefa } from "../tarefas/linha-tarefa";
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
-const linkDiscreto = "inline-flex min-h-10 items-center text-grafite underline underline-offset-[3px] hover:text-tinta";
+const linkDiscreto = "inline-flex min-h-10 items-center text-[0.9375rem] text-grafite underline underline-offset-[3px] hover:text-tinta";
 
-/** Um painel com cantos marcados. */
+/** Um painel do HUD: moldura chanfrada e o título com um fio até a borda. */
 export function Painel({ id, titulo, detalhe, tom, children }: {
   id: string;
   titulo: string;
@@ -20,10 +20,10 @@ export function Painel({ id, titulo, detalhe, tom, children }: {
   children: React.ReactNode;
 }) {
   return (
-    <section aria-labelledby={id} className={`moldura px-4 py-3.5 sm:px-5 ${tom === "oxido" ? "moldura-oxido" : ""}`}>
-      <h2 id={id} tabIndex={-1} className={`flex items-baseline justify-between gap-4 text-[1.0625rem] font-bold ${tom === "oxido" ? "text-oxido" : ""}`}>
+    <section aria-labelledby={id} className={`moldura ${tom === "oxido" ? "moldura-oxido" : ""}`}>
+      <h2 id={id} tabIndex={-1} className={`titulo-painel ${tom === "oxido" ? "text-oxido" : ""}`}>
         <span>{titulo}</span>
-        {detalhe && <span className="text-[0.875rem] font-normal text-grafite tabular-nums">{detalhe}</span>}
+        {detalhe && <span className={`order-1 text-[1.0625rem] tabular-nums ${tom === "oxido" ? "" : "text-tinta"}`}>{detalhe}</span>}
       </h2>
       {children}
     </section>
@@ -32,7 +32,7 @@ export function Painel({ id, titulo, detalhe, tom, children }: {
 
 function Lista({ tarefas, hoje, semPrazo }: { tarefas: Tarefa[]; hoje: string; semPrazo?: boolean }) {
   return (
-    <ul className="mt-1 divide-y divide-linha/70">
+    <ul className="lista-hud divide-y divide-linha/70">
       {tarefas.map((t) => (
         <LinhaTarefa key={t.id} t={t} hoje={hoje} semPrazo={semPrazo} />
       ))}
@@ -40,14 +40,21 @@ function Lista({ tarefas, hoje, semPrazo }: { tarefas: Tarefa[]; hoje: string; s
   );
 }
 
-export function BlocoDeTarefas({ resumo, hoje, aoCriar }: { resumo: ResumoDoDia; hoje: string; aoCriar: () => void }) {
+export function BlocoDeTarefas({ resumo, hoje, cabem, aoCriar }: {
+  resumo: ResumoDoDia;
+  hoje: string;
+  /** Quantas linhas a tela comporta; null sem limite de altura. */
+  cabem: number | null;
+  aoCriar: () => void;
+}) {
   const { atrasadas, hoje: deHoje, feitasHoje } = resumo;
+  const linhas = repartirLinhas(cabem, atrasadas.length, deHoje.length);
   return (
-    <div className="space-y-4">
+    <div className="moldura-tarefas flex flex-col gap-3">
       {atrasadas.length > 0 && (
         <Painel id="atrasadas" titulo="Atrasadas" detalhe={atrasadas.length} tom="oxido">
-          <Lista tarefas={atrasadas.slice(0, 5)} hoje={hoje} />
-          {atrasadas.length > 5 && (
+          <Lista tarefas={atrasadas.slice(0, linhas.atrasadas)} hoje={hoje} />
+          {atrasadas.length > linhas.atrasadas && (
             <Link href="/tarefas?dia=atrasadas" className={linkDiscreto}>
               Ver as {atrasadas.length}
             </Link>
@@ -57,8 +64,8 @@ export function BlocoDeTarefas({ resumo, hoje, aoCriar }: { resumo: ResumoDoDia;
       <Painel id="hoje" titulo="Hoje" detalhe={deHoje.length || undefined}>
         {deHoje.length > 0 ? (
           <>
-            <Lista tarefas={deHoje.slice(0, 8)} hoje={hoje} semPrazo />
-            {deHoje.length > 8 && (
+            <Lista tarefas={deHoje.slice(0, linhas.hoje)} hoje={hoje} semPrazo />
+            {deHoje.length > linhas.hoje && (
               <Link href={`/tarefas?dia=${hoje}`} className={`${linkDiscreto} mr-5`}>
                 Ver as {deHoje.length}
               </Link>
@@ -115,12 +122,12 @@ export function BlocoDeEventos({ agenda, agora, hoje }: {
   } else {
     const eventos = proximosEventos(agenda.eventos, agora);
     corpo = eventos.length ? (
-      <ul className="mt-1.5 divide-y divide-linha/70">
+      <ul className="divide-y divide-linha/70">
         {eventos.map((e) => {
           const q = quando(e, hoje, agora.min);
           return (
-            <li key={e.id} className="grid grid-cols-[6.25rem_1fr] gap-3 py-2 text-[0.9375rem] leading-snug">
-              <span className={`tabular-nums ${q.agora ? "font-semibold text-sinal" : "text-grafite"}`}>
+            <li key={e.id} className="grid grid-cols-[6rem_1fr] gap-3 py-2 text-[0.9375rem] leading-snug lg:py-[0.3125rem] lg:text-[0.875rem]">
+              <span className={`${q.agora ? "font-semibold text-sinal" : "text-grafite"}`}>
                 {q.dia && <span className="block">{q.dia}</span>}
                 {q.hora}
               </span>
@@ -174,24 +181,24 @@ export function BlocoDeCarga({ resumo }: { resumo: ResumoDoDia }) {
   const maior = Math.max(1, ...linhas.map((l) => l.min));
   return (
     <Painel id="carga" titulo="Carga de hoje">
-      <dl className="mt-2 space-y-3">
+      <dl className="mt-1 space-y-2.5 lg:space-y-1.5">
         {linhas.map((l) => (
           <div key={l.nome}>
             <div className="flex items-baseline justify-between gap-3">
-              <dt className="text-[0.9375rem] text-grafite">{l.nome}</dt>
+              <dt className="text-[0.9375rem] text-grafite lg:text-[0.875rem]">{l.nome}</dt>
               {l.semNada ? (
                 <dd className="text-[0.9375rem]">sem estimativa</dd>
               ) : (
-                <dd className="text-[1.25rem] font-bold tabular-nums">{l.min ? formatarMinutos(l.min) : "0h"}</dd>
+                <dd className="text-[1.1875rem] leading-tight font-bold tabular-nums">{l.min ? formatarMinutos(l.min) : "0h"}</dd>
               )}
             </div>
-            <div aria-hidden className="mt-1 h-1 bg-linha">
+            <div aria-hidden className="regua mt-1">
               <div className={`h-full ${l.cor}`} style={{ width: `${(l.min / maior) * 100}%` }} />
             </div>
           </div>
         ))}
       </dl>
-      {faltam.length > 0 && <p className="mt-3 text-[0.8125rem] text-grafite">Sem estimativa: {faltam.join(" e ")}.</p>}
+      {faltam.length > 0 && <p className="mt-2 text-[0.8125rem] text-grafite">Sem estimativa: {faltam.join(" e ")}.</p>}
     </Painel>
   );
 }
@@ -200,7 +207,7 @@ export function BlocoDeDias({ dias }: { dias: ProximoDia[] }) {
   const maior = Math.max(240, ...dias.map((d) => d.estMin));
   return (
     <Painel id="dias" titulo="Próximos dias">
-      <ul className="mt-2 grid sm:grid-cols-7">
+      <ul className="grid sm:grid-cols-7">
         {dias.map((d) => {
           const partes = [
             d.tarefas ? plural(d.tarefas, "tarefa", "tarefas") : "",
@@ -210,23 +217,23 @@ export function BlocoDeDias({ dias }: { dias: ProximoDia[] }) {
             <li key={d.data} className="min-w-0 border-linha/70 not-first:border-t sm:border-t-0! sm:not-first:border-l">
               <Link
                 href={`/tarefas?dia=${d.data}`}
-                aria-label={`${dataPorExtenso(d.data)}${d.feriado ? `, ${d.feriado}` : ""}: ${partes.join(", ") || "nada marcado"}`}
-                className="group grid min-h-11 grid-cols-[4rem_1fr_auto] items-center gap-x-3 py-2 sm:flex sm:h-full sm:flex-col sm:items-stretch sm:px-3 sm:hover:bg-superficie"
+                aria-label={`${dataPorExtenso(d.data)}${d.feriado ? `, ${d.feriado}` : ""}: ${[...partes, d.estMin ? `${formatarMinutos(d.estMin)} estimadas` : ""].filter(Boolean).join(", ") || "nada marcado"}`}
+                className="flex min-h-12 items-center gap-3 py-1.5 hover:bg-robo/10 sm:h-full sm:items-stretch sm:px-3 sm:py-0.5"
               >
-                <span className="whitespace-nowrap">
-                  <span className="text-grafite">{nomeCurtoDoDia(d.data)}</span> <strong className="tabular-nums">{d.data.slice(8)}</strong>
+                <span aria-hidden className="coluna">
+                  <span className="bg-robo" style={{ height: `${(d.estMin / maior) * 100}%` }} />
                 </span>
-                <span className="text-[0.8125rem] leading-snug text-grafite sm:order-3 sm:mt-1.5">
-                  {partes.map((p) => (
-                    <span key={p} className="mr-2 inline-block sm:mr-0 sm:block">{p}</span>
-                  ))}
-                  {d.feriado && <span className="block text-sinal">{d.feriado}</span>}
-                  {!partes.length && !d.feriado && "nada marcado"}
-                </span>
-                <span className="text-[0.875rem] tabular-nums sm:order-2 sm:mt-1.5">
-                  <span className="sm:block sm:min-h-5">{d.estMin ? formatarMinutos(d.estMin) : ""}</span>
-                  <span aria-hidden className="mt-1 hidden h-1 bg-linha sm:block">
-                    <span className="block h-full bg-robo" style={{ width: `${(d.estMin / maior) * 100}%` }} />
+                <span className="flex min-w-0 flex-1 items-baseline gap-x-3 sm:block">
+                  <span className="w-14 whitespace-nowrap sm:flex sm:w-auto sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-x-2">
+                    <span>
+                      <span className="text-grafite">{nomeCurtoDoDia(d.data)}</span> <strong className="tabular-nums">{d.data.slice(8)}</strong>
+                    </span>
+                  </span>
+                  <span className="order-3 ml-auto font-bold tabular-nums sm:ml-0 sm:block sm:min-h-6">{d.estMin ? formatarMinutos(d.estMin) : ""}</span>
+                  <span className="text-[0.8125rem] leading-snug text-grafite sm:block sm:text-[0.75rem]">
+                    {partes.join(" · ")}
+                    {d.feriado && <span className="block text-sinal">{d.feriado}</span>}
+                    {!partes.length && !d.feriado && "nada marcado"}
                   </span>
                 </span>
               </Link>

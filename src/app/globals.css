@@ -77,38 +77,89 @@ html {
 
 /* ---------- Página inicial ---------- */
 
-/* A home é sempre escura; as outras telas seguem o sistema. */
+/* A home é um painel de comando, sempre escuro; as outras telas seguem o sistema.
+   O vermelho (--oxido) é só para o que atrasou ou falhou. */
 .tema-escuro {
-  --fundo: #0d1319;
-  --superficie: #151e27;
-  --tinta: #e6edf3;
-  --grafite: #9aabba;
-  --linha: #263543;
-  --sinal: #f2c230;
-  --sinal-tinta: #2a2100;
-  --oxido: #f0806e;
-  --foco: #7fb2ea;
-  --robo: #6fb0e6;
+  --fundo: #050e14;
+  --superficie: #0a1d28;
+  --tinta: #e4f4fa;
+  --grafite: #93b2c0;
+  --linha: #1d4356;
+  --sinal: #a6ecff;
+  --sinal-tinta: #04222d;
+  --oxido: #ff7d6a;
+  --foco: #ffffff;
+  --robo: #4cc9f0;
   color-scheme: dark;
 }
 html:has(.tema-escuro) {
-  background: #0d1319;
+  background: #050e14;
+}
+.hud {
+  min-height: 100dvh;
+  background: radial-gradient(ellipse 60% 62% at 50% 40%, #0c3142 0%, #081c27 46%, #050e14 100%) #050e14;
 }
 
 .grade-inicio {
+  position: relative;
   display: grid;
   gap: 1rem;
-  grid-template-columns: minmax(0, 1fr) 7.5rem;
-  grid-template-areas: "titulo robo" "tarefas tarefas" "lado lado" "dias dias";
+  padding: 1rem 1rem 1.5rem;
+  max-width: 48rem;
+  margin-inline: auto;
+  grid-template-columns: minmax(0, 1fr) 9rem;
+  grid-template-areas: "topo topo" "aviso aviso" "titulo robo" "tarefas tarefas" "anel anel" "lado lado" "dias dias" "estado estado";
 }
 .grade-inicio.sem-robo {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "titulo" "tarefas" "lado" "dias";
+  grid-template-areas: "topo" "aviso" "titulo" "tarefas" "anel" "lado" "dias" "estado";
+}
+/* Sem aviso, a linha dele não pode deixar um vão dobrado. */
+.grade-inicio:not(:has(> [role="alert"])) {
+  row-gap: 1rem;
+  grid-template-areas: "topo topo" "titulo robo" "tarefas tarefas" "anel anel" "lado lado" "dias dias" "estado estado";
+}
+.grade-inicio.sem-robo:not(:has(> [role="alert"])) {
+  grid-template-areas: "topo" "titulo" "tarefas" "anel" "lado" "dias" "estado";
 }
 .area-robo {
-  height: 8.5rem;
+  grid-area: robo;
+  position: relative;
+  height: 9rem;
 }
-@media (min-width: 40rem) {
+.area-robo .quadro {
+  width: 100%;
+  height: 100%;
+}
+.area-anel {
+  grid-area: anel;
+  position: relative;
+}
+.area-anel .quadro {
+  position: relative;
+  width: min(100%, 26rem);
+  aspect-ratio: 1 / 0.8;
+  margin-inline: auto;
+}
+.area-anel .legenda {
+  display: flex;
+  justify-content: center;
+}
+
+.placa {
+  position: relative;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+}
+.placa-desenho,
+.moldura-geral {
+  display: none;
+}
+
+@media (min-width: 40rem) and (max-width: 63.99rem) {
+  .grade-inicio {
+    padding-inline: 2rem;
+  }
   .grade-inicio:not(.sem-robo) {
     grid-template-columns: minmax(0, 1fr) 14rem;
   }
@@ -116,46 +167,240 @@ html:has(.tema-escuro) {
     height: 14rem;
   }
 }
+
 @media (min-width: 64rem) {
-  .grade-inicio:not(.sem-robo) {
-    gap: 1.5rem;
-    grid-template-columns: minmax(20rem, 25rem) minmax(0, 1fr) minmax(17rem, 21rem);
-    grid-template-rows: auto 1fr auto;
-    grid-template-areas: "titulo robo lado" "tarefas robo lado" "dias dias dias";
+  .grade-inicio,
+  .grade-inicio.sem-robo,
+  .grade-inicio:not(:has(> [role="alert"])),
+  .grade-inicio.sem-robo:not(:has(> [role="alert"])) {
+    min-height: 100dvh;
+    max-width: 110rem;
+    padding: 1.125rem 2rem 1rem;
+    gap: 0.625rem 1.25rem;
+    grid-template-columns: clamp(18rem, 30vw, 25rem) minmax(0, 1fr) clamp(15.5rem, 25vw, 21rem);
+    grid-template-rows: 3.25rem minmax(26rem, 1fr) auto auto;
+    grid-template-areas: "titulo topo topo" "tarefas palco lado" "dias dias dias" "estado estado estado";
   }
-  .grade-inicio.sem-robo {
-    gap: 1.5rem;
-    grid-template-columns: minmax(0, 1fr) 24rem;
-    grid-template-areas: "titulo lado" "tarefas lado" "dias dias";
-    grid-template-rows: auto 1fr auto;
+  .grade-inicio > [role="alert"] {
+    grid-area: palco !important;
+    align-self: end;
+    z-index: 3;
+  }
+  .moldura-geral {
+    display: block;
+    position: absolute;
+    inset: 0.5rem;
+    pointer-events: none;
+    border: 40px solid transparent;
+    border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' fill='none'%3E%3Cpath d='M27 1H93L119 27V93L93 119H27L1 93V27Z' stroke='%232a7f9e' stroke-width='1.5'/%3E%3Cpath d='M1 40V27L27 1H40M80 1H93L119 27V40M119 80V93L93 119H80M40 119H27L1 93V80' stroke='%236fdcff' stroke-width='2'/%3E%3C/svg%3E") 40;
+    filter: drop-shadow(0 0 5px rgb(76 201 240 / 0.45));
+  }
+  .placa {
+    position: absolute;
+    top: 0.5rem;
+    left: 50%;
+    width: clamp(19rem, 34vw, 27.5rem);
+    translate: -50% 0;
+    padding-top: clamp(0.2rem, 0.62vw, 0.5rem);
+    text-align: center;
+    font-size: 1.0625rem;
+    letter-spacing: 0.5em;
+    text-indent: 0.5em;
+    pointer-events: none;
+  }
+  .placa-desenho {
+    display: block;
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: -1;
+    overflow: visible;
+  }
+  /* O robô e o anel dividem o mesmo quadrado: a cabeça fica no centro do mostrador. */
+  .area-robo,
+  .area-anel {
+    grid-area: palco;
+    height: auto;
+    container-type: size;
   }
   .area-robo {
-    height: min(36rem, 72vh);
-    position: sticky;
-    top: 1.5rem;
+    pointer-events: none;
+    /* Desmancha a base do busto. */
+    mask-image: linear-gradient(#000 84%, transparent);
+  }
+  .area-robo .quadro,
+  .area-anel .quadro {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    translate: -50% -50%;
+    width: min(100cqw, 100cqh);
+    height: min(100cqw, 100cqh);
+    aspect-ratio: auto;
+  }
+  .area-anel {
+    z-index: 1;
+  }
+  .area-anel .legenda {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    translate: -50% 0;
+  }
+  .grade-inicio:not(.sem-robo) .anel-centro {
+    display: none;
+  }
+  /* De cada painel sai uma linha em direção ao anel. */
+  .moldura-tarefas > section,
+  .moldura-lado > section {
+    position: relative;
+  }
+  .moldura-tarefas > section::after,
+  .moldura-lado > section::after {
+    content: "";
+    position: absolute;
+    top: 1.75rem;
+    left: calc(100% + 16px);
+    width: 44px;
+    height: 34px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='34' fill='none'%3E%3Cpath d='M0 1H16L38 28' stroke='%232a6780' stroke-width='1.25'/%3E%3Ccircle cx='39.5' cy='29.5' r='2.5' fill='%234cc9f0'/%3E%3C/svg%3E") no-repeat;
+    pointer-events: none;
+  }
+  .moldura-lado > section::after {
+    left: auto;
+    right: calc(100% + 16px);
+    scale: -1 1;
+  }
+  .lista-hud > li {
+    padding-block: 0.375rem;
+    font-size: 0.9375rem;
+  }
+  /* Texto comprido não empurra o painel para fora da tela; inteiro, no editor. */
+  .lista-hud > li > div > button {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  .lista-hud > li > div > div {
+    margin-top: 0.125rem;
+    column-gap: 0.5rem;
   }
 }
 
-/* Painel com uma linha fina e os quatro cantos acesos. */
+/* Painel chanfrado, com dois cantos acesos. */
 .moldura {
-  --canto: var(--robo);
-  position: relative;
-  border: 1px solid var(--linha);
-  background: color-mix(in srgb, var(--superficie) 55%, transparent);
+  border: 16px solid transparent;
+  border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' fill='none'%3E%3Cpath d='M12.5 .5H47.5V35.5L35.5 47.5H.5V12.5Z' fill='%230a1d28' fill-opacity='.72' stroke='%231d4a5f'/%3E%3Cpath d='M.75 16V12.6L12.6 .75H16M47.25 32V35.4L35.4 47.25H32' stroke='%235fd6fa' stroke-width='1.5'/%3E%3C/svg%3E") 16 fill;
+  padding: 0 0.125rem;
+}
+@media (min-width: 64rem) {
+  .moldura {
+    padding: 0;
+  }
+  .moldura > .titulo-painel {
+    margin-top: -0.375rem;
+  }
+  .moldura > :last-child {
+    margin-bottom: -0.375rem;
+  }
 }
 .moldura-oxido {
-  --canto: var(--oxido);
+  border-image-source: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' fill='none'%3E%3Cpath d='M12.5 .5H47.5V35.5L35.5 47.5H.5V12.5Z' fill='%230a1d28' fill-opacity='.72' stroke='%236b3a37'/%3E%3Cpath d='M.75 16V12.6L12.6 .75H16M47.25 32V35.4L35.4 47.25H32' stroke='%23ff7d6a' stroke-width='1.5'/%3E%3C/svg%3E");
 }
-.moldura::before {
+.titulo-painel {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 1.75rem;
+  font-weight: 700;
+  font-size: 0.9375rem;
+  letter-spacing: 0.01em;
+  color: var(--robo);
+}
+.titulo-painel.text-oxido {
+  color: var(--oxido);
+}
+.titulo-painel::after {
   content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--linha), transparent);
+}
+
+.botao-hud {
+  background: var(--robo);
+  color: #03202b;
+  clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+}
+.botao-hud:hover {
+  background: var(--tinta);
+}
+/* O recorte esconderia o contorno de foco: ele vai para dentro. */
+.botao-hud:focus-visible {
+  outline: 2px solid #03202b;
+  outline-offset: -5px;
+}
+
+/* A barra de carga e, nos próximos dias, a mesma barra em pé. */
+.regua {
+  height: 5px;
+  background: var(--linha);
+}
+.coluna {
+  display: flex;
+  align-items: flex-end;
+  width: 6px;
+  height: 2rem;
+  flex: none;
+  background: var(--linha);
+}
+.coluna > span {
+  width: 100%;
+}
+@media (min-width: 40rem) {
+  .coluna {
+    height: auto;
+    min-height: 3.5rem;
+  }
+}
+
+.anel-hora {
+  fill: var(--grafite);
+  font-size: 22px;
+}
+.anel-agora {
+  fill: var(--tinta);
+  font-weight: 700;
+}
+.anel-toque {
+  r: 34px;
+}
+.anel-marca:focus {
+  outline: none;
+}
+.anel-marca:focus-visible .anel-toque {
+  stroke: var(--foco);
+  stroke-width: 2.5;
+}
+.anel-marca.acesa .anel-traco,
+.anel-marca:focus-visible .anel-traco {
+  stroke: #fff;
+}
+.anel-centro {
   position: absolute;
-  inset: -1px;
+  inset: 45% 0 auto;
+  translate: 0 -50%;
+  text-align: center;
   pointer-events: none;
-  --c: linear-gradient(var(--canto) 0 0);
-  background:
-    var(--c) 0 0 / 12px 1px, var(--c) 0 0 / 1px 12px,
-    var(--c) 100% 0 / 12px 1px, var(--c) 100% 0 / 1px 12px,
-    var(--c) 0 100% / 12px 1px, var(--c) 0 100% / 1px 12px,
-    var(--c) 100% 100% / 12px 1px, var(--c) 100% 100% / 1px 12px;
-  background-repeat: no-repeat;
+}
+@media (min-width: 64rem) {
+  .anel-hora {
+    font-size: 15px;
+  }
+  .anel-agora {
+    font-size: 17px;
+  }
+  .anel-toque {
+    r: 17px;
+  }
 }
