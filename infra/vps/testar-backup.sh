@@ -51,7 +51,7 @@ certo "sem a confirmação, nada muda"
 
 echo RESTAURAR | "$AQUI/restaurar.sh" --de-verdade
 [[ "$(sql "SELECT texto FROM tarefas")" == "Tarefa fictícia do backup" ]] || errado "o backup não voltou"
-guardado="$(sql "SELECT datname FROM pg_database WHERE datname LIKE 'jarvis_antes_%'" postgres)"
+guardado="$(sql "SELECT datname FROM pg_database WHERE datname LIKE 'jarvis_antes_%' ORDER BY 1 DESC LIMIT 1" postgres)"
 [[ "$(sql "SELECT texto FROM tarefas" "$guardado")" == "Mudou depois do backup" ]] || errado "o banco anterior não foi guardado"
 certo "restauração de verdade, com o banco anterior guardado"
 
