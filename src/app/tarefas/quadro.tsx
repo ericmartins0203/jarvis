@@ -2,7 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { dataCurta, dataPorExtenso, diaMes, prazoRelativo, somarDias } from "@/lib/tarefas/datas";
+import { dataCurta, dataPorExtenso, diaMes, ehDataValida, inicioDaSemana, prazoRelativo, somarDias } from "@/lib/tarefas/datas";
 import { formatarMinutos } from "@/lib/tarefas/parser";
 import type { Prioridade, Tarefa } from "@/lib/tarefas/tipos";
 import {
@@ -17,9 +17,12 @@ import {
   semana,
   SEM_PROJETO,
 } from "@/lib/tarefas/visao";
-import { semanasAte, tarefasDoDia } from "@/lib/tarefas/calendario";
+import type { Intervalo, RespostaAgenda } from "@/lib/agenda/tipos";
+import { useAgenda } from "@/components/usar-agenda";
+import { mesDeslocado, semanasAte, semanasDoMes, tarefasDoDia } from "@/lib/tarefas/calendario";
 import { GradeDaSemana, Navegacao, VistaMes } from "./calendario";
 import { ProvedorDeEdicao, useEdicao, useQuadroEditavel } from "./edicao";
+import { AvisoDaAgenda, LinhaDeEvento, linhasDoDia, MarcaDeFeriado, useFeriados } from "./evento";
 import { Faixa } from "./faixa";
 import { LinhaTarefa } from "./linha-tarefa";
 
@@ -76,6 +79,23 @@ function useEstadoNaUrl() {
   };
 }
 
+/** Os dias que a vista mostra. null = ela não mostra compromissos. */
+function intervaloDaVista(
+  e: { vista: Vista; dia?: string; semana: number; mes: number },
+  hoje: string,
+): Intervalo | null {
+  if (e.vista === "semana") {
+    const de = inicioDaSemana(somarDias(hoje, e.semana * 7));
+    return { de, ate: somarDias(de, 6) };
+  }
+  if (e.vista === "mes") {
+    const dias = semanasDoMes(mesDeslocado(hoje, e.mes)).flat();
+    return { de: dias[0], ate: dias[dias.length - 1] };
+  }
+  if (e.vista === "lista" && e.dia && ehDataValida(e.dia)) return { de: e.dia, ate: e.dia };
+  return null;
+}
+
 /** Digitando num campo, as teclas são do campo, não atalhos. */
 function digitando(alvo: EventTarget | null) {
   const el = alvo as HTMLElement | null;
@@ -118,6 +138,9 @@ export function Quadro({ tarefas: doServidor, hoje, fuso, demo }: Props) {
       prazo: estado.dia && estado.dia !== "atrasadas" ? estado.dia : undefined,
       projeto: estado.projeto && estado.projeto !== SEM_PROJETO ? estado.projeto : undefined,
     });
+
+  // Só pede a agenda dos dias que a vista mostra; na Lista, a do dia escolhido.
+  const { agenda } = useAgenda(intervaloDaVista(estado, hoje));
 
   // "n" abre uma nova tarefa, fora dos campos de texto.
   useEffect(() => {
@@ -256,10 +279,12 @@ export function Quadro({ tarefas: doServidor, hoje, fuso, demo }: Props) {
       </nav>
 
       <div className="mt-6">
+        <AvisoDaAgenda agenda={agenda} />
         {estado.vista === "lista" && (
           <VistaLista
             tarefas={visiveis}
             todas={tarefas}
+            agenda={agenda}
             hoje={hoje}
             dia={estado.dia}
             aoLimparDia={() => estado.atualizar({ dia: undefined })}
@@ -269,6 +294,7 @@ export function Quadro({ tarefas: doServidor, hoje, fuso, demo }: Props) {
         {estado.vista === "semana" && (
           <VistaSemana
             tarefas={visiveis}
+            agenda={agenda}
             hoje={hoje}
             fuso={fuso}
             deslocamento={estado.semana}
@@ -279,6 +305,7 @@ export function Quadro({ tarefas: doServidor, hoje, fuso, demo }: Props) {
         {estado.vista === "mes" && (
           <VistaMes
             tarefas={visiveis}
+            agenda={agenda}
             hoje={hoje}
             deslocamento={estado.mes}
             aoMudar={(m) => estado.atualizar({ m: m ? String(m) : undefined })}
@@ -305,6 +332,11 @@ export function Quadro({ tarefas: doServidor, hoje, fuso, demo }: Props) {
             sozinha quando você volta para esta aba.
           </p>
         )}
+        <p className="mt-1">
+          <a href="/agenda" className="underline underline-offset-[3px] hover:text-tinta">
+            Google Agenda
+          </a>
+        </p>
       </footer>
     </main>
     {editor}
@@ -345,6 +377,7 @@ function Vazio({ children }: { children: React.ReactNode }) {
 function VistaLista({
   tarefas,
   todas,
+  agenda,
   hoje,
   dia,
   aoLimparDia,
@@ -352,6 +385,7 @@ function VistaLista({
 }: {
   tarefas: Tarefa[];
   todas: Tarefa[];
+  agenda: RespostaAgenda | null;
   hoje: string;
   dia?: string;
   aoLimparDia: () => void;
@@ -362,6 +396,8 @@ function VistaLista({
     : tarefas;
   const grupos = agruparPorPrazo(doDia, hoje);
   const feitas = concluidasRecentes(dia ? [] : tarefas, hoje);
+  const compromissos = dia ? linhasDoDia(agenda?.eventos ?? [], dia) : [];
+  const feriado = useFeriados(agenda).get(dia ?? "");
 
   return (
     <div className="max-w-[46rem]">
@@ -380,7 +416,18 @@ function VistaLista({
           <button type="button" onClick={aoLimparDia} className="text-grafite underline underline-offset-[3px] hover:text-tinta">
             Ver todos os dias
           </button>
+          <MarcaDeFeriado nome={feriado} />
         </p>
+      )}
+
+      {compromissos.length > 0 && (
+        <section aria-label="Compromissos do dia" className="mb-6">
+          <ul>
+            {compromissos.map((c) => (
+              <LinhaDeEvento key={c.evento.id} {...c} />
+            ))}
+          </ul>
+        </section>
       )}
 
       {grupos.length === 0 && (
@@ -438,6 +485,7 @@ function VistaLista({
 
 function VistaSemana({
   tarefas,
+  agenda,
   hoje,
   fuso,
   deslocamento,
@@ -445,6 +493,7 @@ function VistaSemana({
   aoVerAtrasadas,
 }: {
   tarefas: Tarefa[];
+  agenda: RespostaAgenda | null;
   hoje: string;
   fuso: string;
   deslocamento: number;
@@ -452,6 +501,7 @@ function VistaSemana({
   aoVerAtrasadas: () => void;
 }) {
   const edicao = useEdicao();
+  const feriados = useFeriados(agenda);
   const dias = useMemo(() => semana(tarefas, somarDias(hoje, deslocamento * 7)), [tarefas, hoje, deslocamento]);
   const deAntes = deslocamento === 0
     ? tarefas.filter((t) => !t.feita && t.prazo && t.prazo < dias[0].data)
@@ -478,20 +528,24 @@ function VistaSemana({
       )}
 
       <div className="hidden md:block">
-        <GradeDaSemana tarefas={tarefas} dias={dias} hoje={hoje} fuso={fuso} />
+        <GradeDaSemana tarefas={tarefas} agenda={agenda} dias={dias} hoje={hoje} fuso={fuso} />
       </div>
       {/* No celular, sete colunas de horário não cabem: a semana vira uma lista por dia. */}
       <div className="grid gap-y-6 md:hidden">
         {dias.map((d) => {
           const ehHoje = d.data === hoje;
+          const compromissos = linhasDoDia(agenda?.eventos ?? [], d.data);
           return (
             <section key={d.data} aria-label={dataPorExtenso(d.data)} className="min-w-0">
               <h3
-                className={`flex items-baseline justify-between border-b-2 pb-1 ${ehHoje ? "border-sinal" : "border-linha"}`}
+                className={`flex items-baseline justify-between gap-2 border-b-2 pb-1 ${ehHoje ? "border-sinal" : "border-linha"}`}
               >
                 <span className="text-[0.9375rem]">
                   <span className={ehHoje ? "font-semibold" : "text-grafite"}>{dataCurta(d.data).split(" ")[0]}</span>{" "}
                   <span className="font-bold">{d.data.slice(8)}</span>
+                </span>
+                <span className="mr-auto flex min-w-0">
+                  <MarcaDeFeriado nome={feriados.get(d.data)} />
                 </span>
                 <span className="flex items-baseline gap-2">
                   {d.estMin > 0 && <span className="text-[0.75rem] text-grafite">{formatarMinutos(d.estMin)}</span>}
@@ -508,10 +562,13 @@ function VistaSemana({
                   )}
                 </span>
               </h3>
-              {d.abertas.length === 0 && d.feitas.length === 0 ? (
+              {d.abertas.length === 0 && d.feitas.length === 0 && compromissos.length === 0 ? (
                 <p className="pt-2 text-[0.8125rem] text-grafite">Nenhum prazo</p>
               ) : (
                 <ul>
+                  {compromissos.map((c) => (
+                    <LinhaDeEvento key={c.evento.id} {...c} />
+                  ))}
                   {tarefasDoDia(tarefas, d.data).map((t) => (
                     <LinhaTarefa key={t.id} t={t} hoje={hoje} semPrazo compacta />
                   ))}
