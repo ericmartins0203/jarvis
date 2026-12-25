@@ -1,6 +1,20 @@
-import { redirect } from "next/navigation";
+import type { Viewport } from "next";
+import { connection } from "next/server";
+import { AtualizarAoFocar } from "@/components/atualizar-ao-focar";
+import { SemBanco } from "@/components/sem-banco";
+import { carregarTarefas } from "@/lib/tarefas/fonte";
+import { PainelDoDia } from "./inicio/painel";
 
-// A home com briefing e agenda vem depois; por enquanto, as tarefas.
-export default function Home() {
-  redirect("/tarefas");
+export const viewport: Viewport = { themeColor: "#0d1319" };
+
+export default async function PaginaInicial() {
+  await connection();
+  const fonte = await carregarTarefas();
+  if (!fonte.ok) return <SemBanco fonte={fonte} />;
+  return (
+    <>
+      <AtualizarAoFocar />
+      <PainelDoDia tarefas={fonte.tarefas} hoje={fonte.hoje} fuso={fonte.fuso} demo={fonte.modo === "demo"} />
+    </>
+  );
 }

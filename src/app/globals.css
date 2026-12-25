@@ -42,6 +42,7 @@
   --color-sinal-tinta: var(--sinal-tinta);
   --color-oxido: var(--oxido);
   --color-foco: var(--foco);
+  --color-robo: var(--robo);
 }
 
 html {
@@ -72,4 +73,89 @@ html {
   .barra-cresce {
     animation: none;
   }
+}
+
+/* ---------- Página inicial ---------- */
+
+/* A home é sempre escura; as outras telas seguem o sistema. */
+.tema-escuro {
+  --fundo: #0d1319;
+  --superficie: #151e27;
+  --tinta: #e6edf3;
+  --grafite: #9aabba;
+  --linha: #263543;
+  --sinal: #f2c230;
+  --sinal-tinta: #2a2100;
+  --oxido: #f0806e;
+  --foco: #7fb2ea;
+  --robo: #6fb0e6;
+  color-scheme: dark;
+}
+html:has(.tema-escuro) {
+  background: #0d1319;
+}
+
+.grade-inicio {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr) 7.5rem;
+  grid-template-areas: "titulo robo" "tarefas tarefas" "lado lado" "dias dias";
+}
+.grade-inicio.sem-robo {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "titulo" "tarefas" "lado" "dias";
+}
+.area-robo {
+  height: 8rem;
+}
+@media (min-width: 40rem) {
+  .grade-inicio:not(.sem-robo) {
+    grid-template-columns: minmax(0, 1fr) 14rem;
+  }
+  .area-robo {
+    height: 14rem;
+  }
+}
+@media (min-width: 64rem) {
+  .grade-inicio:not(.sem-robo) {
+    gap: 1.5rem;
+    grid-template-columns: minmax(20rem, 25rem) minmax(0, 1fr) minmax(17rem, 21rem);
+    grid-template-rows: auto 1fr auto;
+    grid-template-areas: "titulo robo lado" "tarefas robo lado" "dias dias dias";
+  }
+  .grade-inicio.sem-robo {
+    gap: 1.5rem;
+    grid-template-columns: minmax(0, 1fr) 24rem;
+    grid-template-areas: "titulo lado" "tarefas lado" "dias dias";
+    grid-template-rows: auto 1fr auto;
+  }
+  .area-robo {
+    height: min(36rem, 72vh);
+    position: sticky;
+    top: 1.5rem;
+  }
+}
+
+/* Painel com uma linha fina e os quatro cantos acesos. */
+.moldura {
+  --canto: var(--robo);
+  position: relative;
+  border: 1px solid var(--linha);
+  background: color-mix(in srgb, var(--superficie) 55%, transparent);
+}
+.moldura-oxido {
+  --canto: var(--oxido);
+}
+.moldura::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  --c: linear-gradient(var(--canto) 0 0);
+  background:
+    var(--c) 0 0 / 12px 1px, var(--c) 0 0 / 1px 12px,
+    var(--c) 100% 0 / 12px 1px, var(--c) 100% 0 / 1px 12px,
+    var(--c) 0 100% / 12px 1px, var(--c) 0 100% / 1px 12px,
+    var(--c) 100% 100% / 12px 1px, var(--c) 100% 100% / 1px 12px;
+  background-repeat: no-repeat;
 }
