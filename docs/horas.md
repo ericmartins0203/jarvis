@@ -33,10 +33,13 @@ O app monta a pasta **só para leitura**. Nada do registro vai para o banco nem 
 ## Como funciona
 
 - **Hoje** aparece como "até agora". Um dia só pode ser confirmado depois que acaba.
-- **Confirmar** grava o número que a tela mostra, conferido de novo no servidor. Se o registro mudou, nada é gravado e a tela mostra o número novo.
-- **Corrigir** grava outro tempo; **Descartar** tira a sugestão. Os dois se desfazem abrindo o lançamento: a sugestão volta a esperar.
-- **Tempo em dobro:** se já há cronômetro ou lançamento à mão no mesmo dia e projeto, a sugestão avisa e fica fora do "Confirmar todas". Lançar à mão sobre uma sugestão confirmada também pede confirmação.
-- **Cronômetro:** menos de 1 minuto não grava; a virada da meia-noite divide nos dois dias; com mais de 12 h, ele pede para conferir o tempo antes de gravar.
+- **Confirmar** grava o número que a tela mostra, conferido de novo no servidor. Se o registro mudou, nada é gravado, a tela mostra o número novo e pede para rever.
+- **Corrigir** grava outro tempo; **Descartar** tira a sugestão. A linha decidida fica no lugar, com o resultado, até você trocar de semana ou recarregar. Para desfazer, abra o lançamento: a sugestão volta a esperar.
+- **Tempo em dobro:** se já há cronômetro ou lançamento à mão no mesmo dia e projeto, a sugestão avisa e fica fora do "Confirmar todas". Lançar à mão sobre uma sugestão confirmada e reabrir uma descartada também avisam, e o aceite vale só para aquele dia, projeto e tempo.
+- **Duração:** `45m`, `1h`, `1h30` ou `1,5h`. Número sem unidade é recusado: `2` pode ser 2h ou 2m.
+- **Um dia tem 24 h,** somando os projetos. O que passaria disso é recusado.
+- **Nomes** que só mudam em maiúsculas são o mesmo projeto. O nome gravado fica como veio.
+- **Cronômetro:** menos de 1 minuto não grava; a virada da meia-noite divide nos dois dias; com mais de 12 h, ele pergunta quanto foi de trabalho antes de gravar.
 - **Semanas anteriores:** a tela e a home lembram das sugestões sem decisão da semana atual e das 4 anteriores. As mais antigas continuam na semana delas.
 - **O número é uma estimativa,** com a mesma conta do `npm run atividade:resumo`. A tela pode mostrar até 15 min a mais numa sessão que ficou aberta: ela já conta o fim do intervalo, e o resumo só o conta quando chega o próximo evento do projeto.
 
