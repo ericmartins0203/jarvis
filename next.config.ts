@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   // .next/standalone com um server.js e só as dependências que ele usa.
   // Fora dele, `npm run build` e `npm run start` seguem como sempre.
   output: process.env.JARVIS_STANDALONE === "1" ? "standalone" : undefined,
+  // A volta do Google traz um código na URL: o `next dev` não deve registrá-la.
+  logging: { incomingRequests: { ignore: [/\/api\/agenda\/retorno/] } },
   // O `next dev` escreve um AGENTS.md na raiz; as regras do repo já estão no CLAUDE.md.
   agentRules: false,
 };

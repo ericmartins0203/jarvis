@@ -57,6 +57,10 @@ services:
       <<: *url-do-banco
       JARVIS_TZ: ${JARVIS_TZ:-America/Sao_Paulo}
       JARVIS_DEMO: ${JARVIS_DEMO:-}
+      # Google Agenda, opcional (docs/google-agenda.md).
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      JARVIS_URL: ${JARVIS_URL:-http://localhost:${JARVIS_PORTA:-3000}}
     depends_on:
       migrar:
         condition: service_completed_successfully

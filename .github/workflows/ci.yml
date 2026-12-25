@@ -65,6 +65,11 @@ jobs:
             "INSERT INTO tarefas (id, texto, data, hora, atualizada_em) VALUES (gen_random_uuid(), 'Tarefa fictícia do CI', '2026-12-31', '23:30', now())"
           curl -fsS http://127.0.0.1:3000/api/tarefas \
             | jq -e '.modo == "banco" and (.tarefas | map(select(.texto == "Tarefa fictícia do CI" and .prazo == "2026-12-31" and .hora == "23:30")) | length) == 1'
+      - name: Sem credencial do Google, a agenda fica quieta e só responde a este aparelho
+        run: |
+          url='http://127.0.0.1:3000/api/agenda?de=2026-12-21&ate=2026-12-27'
+          curl -fsS "$url" | jq -e '.estado == "nao-configurada" and .eventos == []'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: exemplo.invalid' "$url")" = 403
       - name: O app não escreve nos próprios arquivos
         run: |
           if docker compose exec -T app touch /app/teste; then
