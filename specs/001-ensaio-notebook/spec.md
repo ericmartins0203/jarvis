@@ -1,7 +1,7 @@
 ---
 id: 001
 title: "Ensaio no notebook"
-status: rascunho
+status: revisao
 classificacao: pontual
 projeto: jarvis
 criado: 2026-12-25
@@ -39,3 +39,5 @@ O notebook é ensaio. Nada criado ali é definitivo, e o `tarefas.md` continua v
 ## Histórico
 
 - 2026-12-25 — rascunho criado.
+- 2026-12-25 — aprovada pelo Eric; implementação começou.
+- 2026-12-25 — código pronto, em revisão no PR.
