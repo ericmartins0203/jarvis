@@ -112,13 +112,18 @@ export class RepositorioNoBanco implements Repositorio {
     });
   }
 
+  /** Lê uma tarefa e a trava até o fim da transação. */
+  private async travar(tx: Transacao, id: string): Promise<Linha> {
+    if (!UUID.test(id)) throw new TarefaNaoEncontrada(id);
+    const travada = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM tarefas WHERE id = ${id}::uuid FOR UPDATE`;
+    if (travada.length === 0) throw new TarefaNaoEncontrada(id);
+    return (await tx.tarefa.findUniqueOrThrow({ where: { id } })) as Linha;
+  }
+
   /** Lê com trava de linha, confere a versão, calcula o novo estado e grava, tudo na mesma transação. */
   private async mudar(id: string, acao: Acao, versao: string | undefined, calcular: (antes: Tarefa) => Estado): Promise<Tarefa> {
-    if (!UUID.test(id)) throw new TarefaNaoEncontrada(id);
     return this.db.$transaction(async (tx) => {
-      const travada = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM tarefas WHERE id = ${id}::uuid FOR UPDATE`;
-      if (travada.length === 0) throw new TarefaNaoEncontrada(id);
-      const lida = (await tx.tarefa.findUniqueOrThrow({ where: { id } })) as Linha;
+      const lida = await this.travar(tx, id);
       const antes = deLinha(lida);
       conferirVersao(antes, versao);
       // Sempre maior que a anterior: duas gravações no mesmo milissegundo não repetem a versão.
@@ -146,8 +151,8 @@ export class RepositorioNoBanco implements Repositorio {
     return this.mudar(id, "reabrir", versao, (antes) => reaberta(antes, hoje));
   }
 
-  mover(id: string, prazo: string | undefined, hora: string | undefined, hoje: string) {
-    return this.mudar(id, "editar", undefined, (antes) => movida(antes, prazo, hora, hoje));
+  mover(id: string, prazo: string | undefined, hora: string | null | undefined, hoje: string, versao?: string) {
+    return this.mudar(id, "editar", versao, (antes) => movida(antes, prazo, hora, hoje));
   }
 
   /** Chaves de origem que já estão no banco (para o importador pular). */
@@ -177,13 +182,12 @@ export class RepositorioNoBanco implements Repositorio {
     });
   }
 
-  async apagar(id: string): Promise<void> {
-    if (!UUID.test(id)) throw new TarefaNaoEncontrada(id);
+  async apagar(id: string, versao?: string): Promise<void> {
     await this.db.$transaction(async (tx) => {
-      const linha = await tx.tarefa.findUnique({ where: { id } });
-      if (!linha) throw new TarefaNaoEncontrada(id);
+      const antes = deLinha(await this.travar(tx, id));
+      conferirVersao(antes, versao);
       await tx.tarefa.delete({ where: { id } });
-      await this.registrar(tx, id, "apagar", deLinha(linha), undefined);
+      await this.registrar(tx, id, "apagar", antes, undefined);
     });
   }
 }

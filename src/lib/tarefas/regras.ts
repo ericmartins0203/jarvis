@@ -4,6 +4,7 @@
 
 import { ehDataValida, ehHoraValida } from "./datas";
 import { formatarMinutos, lerEstimativa } from "./parser";
+import { limparTexto } from "./texto";
 import { PRIORIDADES, STATUS, type Alteracao, type DadosTarefa, type Prioridade, type Status, type Tarefa } from "./tipos";
 
 /** Os campos do formulário, como chegam (texto puro). */
@@ -34,7 +35,7 @@ function limpo(v: string | undefined): string | undefined {
 export function validar(e: Entrada): Validacao {
   const erros: Erros = {};
 
-  const texto = limpo(e.texto)?.replace(/\s+/g, " ");
+  const texto = limparTexto(e.texto ?? "");
   if (!texto) erros.texto = "Escreva o que fazer.";
   else if (texto.length > LIMITE_TEXTO) erros.texto = `Até ${LIMITE_TEXTO} caracteres.`;
 
@@ -57,7 +58,7 @@ export function validar(e: Entrada): Validacao {
   const prio = (limpo(e.prio) ?? "media") as Prioridade;
   if (!PRIORIDADES.includes(prio)) erros.prio = "Escolha alta, média ou baixa.";
 
-  const projeto = limpo(e.projeto);
+  const projeto = limparTexto(e.projeto ?? "") || undefined;
   if (projeto && projeto.length > LIMITE_PROJETO) erros.projeto = `Até ${LIMITE_PROJETO} caracteres.`;
 
   const status = (limpo(e.status) ?? "a_fazer") as Status;
@@ -109,9 +110,9 @@ export function reaberta(t: Tarefa, hoje: string): Estado {
   return aplicar(t, { ...dadosDe(t), status: "a_fazer" }, hoje);
 }
 
-/** Muda só o dia e o horário (arrastar no calendário). */
-export function movida(t: Tarefa, prazo: string | undefined, hora: string | undefined, hoje: string): Estado {
-  return aplicar(t, { ...dadosDe(t), prazo, hora }, hoje);
+/** Muda só o dia e o horário (arrastar no calendário). `hora` ausente mantém a atual; null tira. */
+export function movida(t: Tarefa, prazo: string | undefined, hora: string | null | undefined, hoje: string): Estado {
+  return aplicar(t, { ...dadosDe(t), prazo, hora: hora === undefined ? t.hora : (hora ?? undefined) }, hoje);
 }
 
 /** Uma mudança parcial que, somada à tarefa, não passa na validação. */
@@ -125,27 +126,44 @@ export class AlteracaoInvalida extends Error {
 export const PRAZO_NO_PASSADO = "Esse dia já passou.";
 
 /**
- * Mescla uma mudança parcial na tarefa e valida o resultado como o formulário.
+ * Mescla uma mudança parcial na tarefa. Valida só o que mudou: uma tarefa
+ * importada fora dos limites (texto longo, mais de 12h) ainda pode ser adiada.
  * Tirar o dia tira também o horário. Um prazo novo não pode estar no passado;
  * o que já estava atrasado pode continuar.
  */
 export function alterada(t: Tarefa, a: Alteracao, hoje: string): Estado {
-  const campo = (novo: string | null | undefined, atual: string | undefined) => (novo === undefined ? atual : (novo ?? undefined));
-  const prazo = campo(a.prazo, t.prazo);
+  // Só null limpa: um texto vazio é engano de quem chamou.
+  const vazios = (["prazo", "hora", "est", "projeto"] as const).filter((c) => typeof a[c] === "string" && !limparTexto(a[c]));
+  if (vazios.length > 0) throw new AlteracaoInvalida(Object.fromEntries(vazios.map((c) => [c, "Vazio. Para limpar, use null."])));
+
+  const prazo = a.prazo === undefined ? t.prazo : (a.prazo ?? undefined);
   const v = validar({
-    texto: a.texto ?? t.texto,
+    texto: a.texto ?? "sem mudança",
     prazo,
-    hora: campo(a.hora, prazo ? t.hora : undefined),
-    est: campo(a.est, t.estMin?.toString()),
-    prio: a.prio ?? t.prio,
-    projeto: campo(a.projeto, t.projeto),
-    status: a.status ?? t.status,
+    hora: a.hora === undefined ? (prazo ? t.hora : undefined) : (a.hora ?? undefined),
+    est: a.est ?? undefined,
+    prio: a.prio,
+    projeto: a.projeto ?? undefined,
+    status: a.status,
   });
   if (!v.ok) throw new AlteracaoInvalida(v.erros);
-  if (v.dados.prazo && v.dados.prazo !== t.prazo && v.dados.prazo < hoje) {
+  const novos = v.dados;
+  if (novos.prazo && novos.prazo !== t.prazo && novos.prazo < hoje) {
     throw new AlteracaoInvalida({ prazo: PRAZO_NO_PASSADO });
   }
-  return aplicar(t, v.dados, hoje);
+  return aplicar(
+    t,
+    {
+      texto: a.texto === undefined ? t.texto : novos.texto,
+      prazo: novos.prazo,
+      hora: novos.hora,
+      estMin: a.est === undefined ? t.estMin : novos.estMin,
+      prio: a.prio ?? t.prio,
+      projeto: a.projeto === undefined ? t.projeto : novos.projeto,
+      status: a.status ?? t.status,
+    },
+    hoje,
+  );
 }
 
 /** Monta a Tarefa que as telas usam a partir do estado gravado. */

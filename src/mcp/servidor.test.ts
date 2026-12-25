@@ -80,6 +80,29 @@ describe("servidor MCP", () => {
     expect(r.corpo.tarefa.est).toBeUndefined();
   });
 
+  it("vazio não limpa campo nenhum; null limpa", async () => {
+    const { chamar, repo } = await conectar();
+    const t = (await chamar("criar_tarefa", { texto: "Ligar", prazo: "2026-12-20", hora: "10:00", est: "1h", projeto: "demo" })).corpo.tarefa;
+    const antes = await repo.listar(HOJE);
+    for (const campo of ["prazo", "hora", "est", "projeto"]) {
+      for (const valor of ["", "  ", "\u200b"]) {
+        expect((await chamar("editar_tarefa", { id: t.id, versao: t.versao, [campo]: valor })).erro).toBe(true);
+      }
+    }
+    expect(await repo.listar(HOJE)).toEqual(antes);
+    const r = await chamar("editar_tarefa", { id: t.id, versao: t.versao, projeto: null, hora: null });
+    expect(r.corpo.tarefa).toMatchObject({ prazo: "2026-12-20", est: "1h" });
+    expect(r.corpo.tarefa).not.toHaveProperty("projeto");
+    expect(r.corpo.tarefa).not.toHaveProperty("hora");
+  });
+
+  it("duas criações iguais em paralelo: só uma grava", async () => {
+    const { chamar, repo } = await conectar();
+    const duas = await Promise.all([1, 2, 3].map(() => chamar("criar_tarefa", { texto: "Tarefa repetida" })));
+    expect(duas.filter((r) => r.corpo.gravada)).toHaveLength(1);
+    expect(await repo.listar(HOJE)).toHaveLength(1);
+  });
+
   it("recusa a 21ª gravação em 10 min; o que não gravou não conta", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout"] });
     try {

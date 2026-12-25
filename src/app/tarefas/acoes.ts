@@ -9,7 +9,7 @@ import { hoje, repositorio } from "@/lib/tarefas/fonte";
 import { validar, type Erros } from "@/lib/tarefas/regras";
 import { TarefaMudou, TarefaNaoEncontrada } from "@/lib/tarefas/repositorio";
 
-export type Resposta = { ok: true; id?: string } | { ok: false; erros?: Erros; mensagem?: string };
+export type Resposta = { ok: true; id?: string; versao?: string } | { ok: false; erros?: Erros; mensagem?: string };
 
 const CAMPOS = ["texto", "prazo", "hora", "est", "prio", "projeto", "status"] as const;
 
@@ -18,17 +18,18 @@ function texto(fd: FormData, campo: string): string | undefined {
   return typeof v === "string" ? v : undefined;
 }
 
-function falha(erro: unknown): Resposta {
+const MUDOU_NO_EDITOR =
+  "Esta tarefa mudou enquanto o editor estava aberto, e nada foi gravado nem apagado. Copie o que precisar, feche e abra de novo para ver como ela está.";
+const MUDOU_AO_MOVER = "Esta tarefa mudou antes de você movê-la, e nada foi gravado. A tela foi atualizada: confira e tente de novo.";
+
+function falha(erro: unknown, seMudou = MUDOU_NO_EDITOR): Resposta {
   if (erro instanceof TarefaNaoEncontrada) {
     refresh();
     return { ok: false, mensagem: "Essa tarefa não existe mais. A lista foi atualizada." };
   }
   if (erro instanceof TarefaMudou) {
     refresh();
-    return {
-      ok: false,
-      mensagem: "Esta tarefa mudou enquanto você editava, e nada foi gravado. Copie o que precisar, feche e abra de novo para ver como ela está.",
-    };
+    return { ok: false, mensagem: seMudou };
   }
   console.error("[jarvis] falha ao gravar:", erro);
   return { ok: false, mensagem: "Não deu para gravar. Confira se o banco está no ar e tente de novo." };
@@ -64,27 +65,31 @@ export async function marcarConcluida(id: string, concluida: boolean): Promise<R
   }
 }
 
-/** Muda só o dia e o horário (atalhos e, no calendário, arrastar). */
-export async function moverTarefa(id: string, prazo: string | null, hora: string | null): Promise<Resposta> {
-  if (typeof id !== "string") return { ok: false, mensagem: "Pedido inválido." };
+function versaoValida(versao: unknown): versao is string | undefined {
+  return versao === undefined || typeof versao === "string";
+}
+
+/** Muda só o dia e o horário (arrastar no calendário). Sem `hora`, fica a que está gravada; null tira. */
+export async function moverTarefa(id: string, prazo: string | null, hora?: string | null, versao?: string): Promise<Resposta> {
+  if (typeof id !== "string" || !versaoValida(versao)) return { ok: false, mensagem: "Pedido inválido." };
   if (prazo !== null && (typeof prazo !== "string" || !ehDataValida(prazo))) return { ok: false, mensagem: "Data inválida." };
-  if (hora !== null && (typeof hora !== "string" || !ehHoraValida(hora) || prazo === null)) {
+  if (hora !== undefined && hora !== null && (typeof hora !== "string" || !ehHoraValida(hora) || prazo === null)) {
     return { ok: false, mensagem: "Horário inválido." };
   }
   try {
     const repo = await repositorio();
-    const t = await repo.mover(id, prazo ?? undefined, hora ?? undefined, hoje());
+    const t = await repo.mover(id, prazo ?? undefined, hora, hoje(), versao);
     refresh();
-    return { ok: true, id: t.id };
+    return { ok: true, id: t.id, versao: t.versao };
   } catch (erro) {
-    return falha(erro);
+    return falha(erro, MUDOU_AO_MOVER);
   }
 }
 
-export async function apagarTarefa(id: string): Promise<Resposta> {
-  if (typeof id !== "string") return { ok: false, mensagem: "Pedido inválido." };
+export async function apagarTarefa(id: string, versao?: string): Promise<Resposta> {
+  if (typeof id !== "string" || !versaoValida(versao)) return { ok: false, mensagem: "Pedido inválido." };
   try {
-    await (await repositorio()).apagar(id);
+    await (await repositorio()).apagar(id, versao);
     refresh();
     return { ok: true };
   } catch (erro) {

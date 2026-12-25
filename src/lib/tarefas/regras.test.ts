@@ -128,6 +128,27 @@ describe("alterada", () => {
   });
 });
 
+describe("alterada, só o que mudou", () => {
+  const importada = paraTarefa("1", 1, {
+    texto: "x".repeat(600), prio: "media", status: "a_fazer", prazo: HOJE, estMin: 20 * 60, projeto: "p".repeat(80), adiada: 0,
+  });
+
+  it("tarefa importada fora dos limites pode ser adiada", () => {
+    const depois = alterada(importada, { prazo: "2026-12-20" }, HOJE);
+    expect(depois).toMatchObject({ prazo: "2026-12-20", estMin: 1200, adiada: 1, texto: importada.texto, projeto: importada.projeto });
+    expect(() => alterada(importada, { est: "20h" }, HOJE)).toThrow(AlteracaoInvalida);
+  });
+
+  it("vazio não limpa: só null", () => {
+    for (const campo of ["prazo", "hora", "est", "projeto"] as const) {
+      for (const valor of ["", "  ", "\u200b"]) {
+        expect(() => alterada(importada, { [campo]: valor }, HOJE), `${campo}: ${JSON.stringify(valor)}`).toThrow(AlteracaoInvalida);
+      }
+    }
+    expect(alterada(importada, { projeto: null }, HOJE).projeto).toBeUndefined();
+  });
+});
+
 describe("versão", () => {
   it("na memória, a versão velha não grava e leva o estado atual", async () => {
     const repo = new RepositorioEmMemoria();

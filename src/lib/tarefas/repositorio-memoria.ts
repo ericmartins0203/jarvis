@@ -60,11 +60,14 @@ export class RepositorioEmMemoria implements Repositorio {
     return this.gravar(id, versao, (antes) => reaberta(antes, hoje));
   }
 
-  async mover(id: string, prazo: string | undefined, hora: string | undefined, hoje: string) {
-    return this.gravar(id, undefined, (antes) => movida(antes, prazo, hora, hoje));
+  async mover(id: string, prazo: string | undefined, hora: string | null | undefined, hoje: string, versao?: string) {
+    return this.gravar(id, versao, (antes) => movida(antes, prazo, hora, hoje));
   }
 
-  async apagar(id: string): Promise<void> {
-    if (!this.tarefas.delete(id)) throw new TarefaNaoEncontrada(id);
+  async apagar(id: string, versao?: string): Promise<void> {
+    const atual = this.tarefas.get(id);
+    if (!atual) throw new TarefaNaoEncontrada(id);
+    conferirVersao(atual, versao);
+    this.tarefas.delete(id);
   }
 }

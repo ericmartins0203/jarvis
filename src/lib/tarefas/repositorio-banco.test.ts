@@ -84,6 +84,34 @@ describe.skipIf(!URL)("RepositorioNoBanco", () => {
     expect(await repo.concluir(lida.id, HOJE, atual.versao)).toMatchObject({ feita: true });
   });
 
+  it("mover sem hora mantém a gravada; null tira; versão velha não move", async () => {
+    const lida = await repo.criar({ ...base, prazo: "2026-12-18", hora: "09:00" }, HOJE);
+    const mudada = await repo.alterar(lida.id, { hora: "15:00" }, HOJE);
+    await expect(repo.mover(lida.id, "2026-12-19", "10:00", HOJE, lida.versao)).rejects.toBeInstanceOf(TarefaMudou);
+    expect(await repo.mover(lida.id, "2026-12-19", undefined, HOJE)).toMatchObject({ prazo: "2026-12-19", hora: "15:00" });
+    const [atual] = await repo.listar(HOJE);
+    expect(atual.versao).not.toBe(mudada.versao);
+    expect(await repo.mover(lida.id, "2026-12-19", null, HOJE, atual.versao)).toMatchObject({ hora: undefined });
+  });
+
+  it("apagar com a versão velha não apaga", async () => {
+    const lida = await repo.criar(base, HOJE);
+    const atual = await repo.alterar(lida.id, { texto: "Mudou" }, HOJE);
+    await expect(repo.apagar(lida.id, lida.versao)).rejects.toBeInstanceOf(TarefaMudou);
+    expect(await repo.listar(HOJE)).toEqual([atual]);
+    await repo.apagar(lida.id, atual.versao);
+    expect(await repo.listar(HOJE)).toEqual([]);
+  });
+
+  it("tarefa importada fora dos limites pode ser adiada e concluída", async () => {
+    const estado = { ...base, texto: "x".repeat(600), estMin: 1200, prazo: HOJE, adiada: 0 };
+    await repo.importar([{ origem: "teste:1", estado, extras: {}, linha: 1, avisos: [] }]);
+    const [t] = await repo.listar(HOJE);
+    const adiada = await repo.alterar(t.id, { prazo: "2026-12-20" }, HOJE, t.versao);
+    expect(adiada).toMatchObject({ prazo: "2026-12-20", estMin: 1200, adiada: 1 });
+    expect(await repo.concluir(t.id, HOJE, adiada.versao)).toMatchObject({ feita: true });
+  });
+
   it("o banco recusa horário sem dia, mesmo fora da tela", async () => {
     await expect(
       db.$executeRawUnsafe(

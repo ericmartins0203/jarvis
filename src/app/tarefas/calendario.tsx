@@ -23,10 +23,10 @@ interface Arraste {
   /** Em que altura do bloco o mouse pegou, em pixels. */
   pega: number;
 }
-/** Onde a tarefa cairia agora: um dia, com ou sem horário. */
+/** Onde a tarefa cairia agora. Sem `hora`, muda só o dia; null tira o horário. */
 interface Destino {
   data: string;
-  hora?: string;
+  hora?: string | null;
 }
 
 function useArraste() {
@@ -166,8 +166,8 @@ export function VistaMes({
                   key={d}
                   aria-label={dataPorExtenso(d)}
                   data-dia={d}
-                  // Muda só o dia: o horário que a tarefa já tinha continua.
-                  {...alvo((_, a) => ({ data: d, hora: a.tarefa.hora }))}
+                  // Muda só o dia: quem mantém o horário é o servidor, com o que está gravado.
+                  {...alvo(() => ({ data: d }))}
                   className={`group relative min-h-16 min-w-0 border-r border-linha p-1 last:border-r-0 sm:min-h-[7.5rem] ${
                     fora ? "bg-superficie/40" : ""
                   } ${destino?.data === d ? "ring-2 ring-foco ring-inset" : ""}`}
@@ -330,7 +330,7 @@ export function GradeDaSemana({
               key={d.data}
               aria-label={`${dataPorExtenso(d.data)}, sem horário`}
               data-sem-hora={d.data}
-              {...alvo(() => ({ data: d.data }))}
+              {...alvo(() => ({ data: d.data, hora: null }))}
               className={`min-w-0 border-l border-linha p-1 ${
                 destino?.data === d.data && !destino.hora ? "ring-2 ring-foco ring-inset" : ""
               }`}

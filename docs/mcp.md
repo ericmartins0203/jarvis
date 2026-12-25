@@ -101,7 +101,8 @@ Se sobrar, pare com `docker stop <nome>`.
 
 - O usuário `jarvis_mcp` lê, cria e muda tarefas. Não apaga, não lê o histórico nem a conexão com o Google e não cria tabelas.
 - Cada mudança do Claude fica em `mudancas` com `origem = 'mcp'`.
-- Alterar exige a versão que o Claude leu. Se a tarefa mudou no meio, nada é gravado. O editor da tela faz o mesmo.
+- Alterar exige a versão que o Claude leu. Se a tarefa mudou no meio, nada é gravado. Na tela, editar, apagar e arrastar na semana fazem o mesmo; arrastar no mês muda só o dia e mantém o horário gravado.
+- Caracteres invisíveis ou que invertem a direção do texto são retirados do texto e do projeto.
 - No máximo 20 gravações em 10 minutos por conversa.
 - O texto das tarefas vai marcado como dado. Isso reduz, mas não elimina, o risco de o Claude seguir algo escrito ali: por isso o ok nas alterações.
 - O log do servidor tem só a ferramenta, o resultado e o tempo.
@@ -123,4 +124,4 @@ Tire também o bloco `jarvis` do `claude_desktop_config.json`, as duas linhas do
 - **O servidor não conecta no Claude Code:** rode o comando do `docker compose ... run` à mão. Ele deve ficar parado, esperando; saia com Ctrl+C. Se der erro, a mensagem diz o que falta.
 - **Não conecta no Desktop:** confira a distribuição, o caminho e se o Docker está ligado. No PowerShell, `wsl.exe -d <distro> -e docker ps` precisa funcionar.
 - **O Claude usou o `tarefas.md`:** faltou dizer "no JARVIS".
-- **"Esta tarefa mudou enquanto você editava", na tela:** o Claude (ou outra aba) mexeu nela. Copie o que digitou, feche e abra de novo.
+- **"Esta tarefa mudou…", na tela:** o Claude (ou outra aba) mexeu nela. Copie o que digitou, feche e abra de novo.

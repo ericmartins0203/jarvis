@@ -16,9 +16,9 @@ export interface Repositorio {
   alterar(id: string, alteracao: Alteracao, hoje: string, versao?: string): Promise<Tarefa>;
   concluir(id: string, hoje: string, versao?: string): Promise<Tarefa>;
   reabrir(id: string, hoje: string, versao?: string): Promise<Tarefa>;
-  /** Muda só o dia e o horário. */
-  mover(id: string, prazo: string | undefined, hora: string | undefined, hoje: string): Promise<Tarefa>;
-  apagar(id: string): Promise<void>;
+  /** Muda só o dia e o horário. `hora` ausente mantém a que está gravada; null tira. */
+  mover(id: string, prazo: string | undefined, hora: string | null | undefined, hoje: string, versao?: string): Promise<Tarefa>;
+  apagar(id: string, versao?: string): Promise<void>;
 }
 
 export class TarefaNaoEncontrada extends Error {
