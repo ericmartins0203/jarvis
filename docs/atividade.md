@@ -7,19 +7,21 @@ Um hook que anota, só neste computador, quando você trabalhou em qual projeto 
 Uma linha por evento em `~/.local/share/jarvis/atividade/AAAA-MM.jsonl` (ou em `$XDG_DATA_HOME`), numa pasta que só o seu usuário lê:
 
 ```json
-{"v":1,"em":"2026-12-25T13:00:00.000Z","evento":"PostToolUse","sessao":"3f0c…","projeto":"jarvis","ramo":"main"}
+{"v":1,"em":"2026-12-25T13:00:00.000Z","evento":"PostToolUse","sessao":"3f0c…","projeto":"jarvis"}
 ```
 
-- **Eventos:** começo e fim da sessão, pedido enviado, arquivo editado, `git commit` e fim de cada resposta.
+- **Eventos:** começo e fim da sessão, pedido enviado (só que houve um; os que o Claude Code dispara sozinho, em loop ou agendados, ficam de fora), arquivo editado, `git commit` e fim de cada resposta.
 - **`projeto`:** o nome da pasta do repositório onde a sessão está. Uma worktree conta como o repo principal. Sem git, vale o nome da pasta.
-- **`commit`:** só o hash curto, quando o git o mostra (com `git commit -q`, não mostra).
+- **`commit`:** só o hash curto, quando o git o mostra (com `git commit -q`, não mostra). Um `git commit` depois dos 2 mil primeiros caracteres do comando não é percebido.
 - O horário e o mês do arquivo são em UTC; o resumo converte para São Paulo.
 
 ## O que não grava
 
-Nunca: conteúdo de arquivo, comando, saída de ferramenta, mensagem de commit ou a conversa.
+Nunca, em projeto nenhum: o texto do pedido, conteúdo de arquivo, comando, saída de ferramenta, mensagem de commit ou a conversa.
 
-O **pedido** e o **nome do arquivo** também ficam de fora, a não ser nos projetos que você marcar como próprios. Neles entram o caminho do arquivo e a 1ª linha do pedido, até 140 caracteres. Se a linha falar de senha, token, chave ou `.env`, ou tiver algo com cara de segredo, fica só `[oculto]`. O filtro erra para o lado de esconder, mas não reconhece uma senha solta, sem nada em volta que a denuncie.
+O **ramo** e o **caminho do arquivo** só entram nos projetos que você marcar como próprios.
+
+O **nome da pasta** entra sempre. Se ele revela o cliente, troque-o por um apelido antes de instalar: as linhas já gravadas não mudam.
 
 ## Instalar
 
@@ -30,7 +32,7 @@ npm run atividade:instalar -- --simular   # só mostra
 npm run atividade:instalar
 ```
 
-Ele junta os hooks ao `~/.claude/settings.json`, sem mexer nos que já existem, e deixa uma cópia `.bak` ao lado. Vale para as próximas sessões. Rode de novo se mudar a pasta do JARVIS ou a versão do Node: o comando guarda os dois caminhos e, se um deles sumir, o registro para em silêncio.
+Ele junta os hooks ao `~/.claude/settings.json` (ou ao de `$CLAUDE_CONFIG_DIR`), sem mexer nos que já existem, e deixa uma cópia `.bak` ao lado. Vale para as próximas sessões. Rode de novo se mudar a pasta do JARVIS ou a versão do Node: o comando guarda os dois caminhos e, se um deles sumir, o registro para em silêncio.
 
 ## Conferir
 
@@ -39,21 +41,21 @@ npm run atividade:resumo                  # os últimos 7 dias
 npm run atividade:resumo -- --dias 30
 ```
 
-O tempo é uma **estimativa**: a soma dos intervalos entre eventos do mesmo projeto, com até 15 minutos em cada um. Uma pausa longa conta 15 minutos, mesmo que você tenha fechado a sessão. Duas sessões no mesmo projeto não somam em dobro; em projetos diferentes, cada um conta o seu.
+O tempo é uma **estimativa**: a soma dos intervalos entre eventos do mesmo projeto, com até 15 minutos em cada um. Depois que a sessão termina, o tempo para, a não ser que outra esteja aberta no mesmo projeto. Uma sessão sem fim registrado vale como aberta só até 15 minutos depois do último evento. Duas sessões no mesmo projeto não somam em dobro; em projetos diferentes, cada um conta o seu.
 
-## Marcar projeto próprio
+## Projetos próprios, apelidos e ignorados
 
 Crie `~/.config/jarvis/atividade.json` (ou em `$XDG_CONFIG_HOME`):
 
 ```json
-{ "proprios": ["jarvis"], "apelidos": { "pasta": "nome" }, "ignorar": [] }
+{ "proprios": ["jarvis"], "apelidos": { "pasta-do-cliente": "projeto-a" }, "ignorar": [] }
 ```
 
-- `proprios`: projetos em que o pedido e o arquivo podem ser gravados.
-- `apelidos`: troca o nome da pasta por outro.
+- `proprios`: projetos em que o ramo e o caminho do arquivo podem ser gravados.
+- `apelidos`: grava outro nome no lugar do nome da pasta. Use quando a pasta revela o cliente.
 - `ignorar`: projetos que não geram linha nenhuma.
 
-`proprios` e `ignorar` aceitam a pasta ou o apelido. Com erro nesse arquivo, **nada é gravado** até corrigir, para não registrar algo que você mandou ignorar. O resumo avisa.
+`proprios` e `ignorar` aceitam a pasta ou o apelido. Uma worktree cujo `.git` aponta para um caminho que não existe aqui (criada pelo git do Windows, por exemplo) entra com o nome da própria pasta e nunca conta como própria. Com erro nesse arquivo, **nada é gravado** até corrigir, para não registrar algo que você mandou ignorar. O resumo avisa.
 
 ## Remover e apagar os dados
 

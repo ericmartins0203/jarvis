@@ -41,17 +41,16 @@ try {
   if (erro.code !== "ENOENT") throw erro;
 }
 
-const instantes = new Map(); // projeto -> instantes de todas as sessões, juntos
+const eventos = [];
 let ilegiveis = 0;
 for (const nome of arquivos) {
   for (const texto of readFileSync(join(pastaDados(), nome), "utf8").split("\n")) {
     if (!texto) continue;
     try {
-      const { em, projeto } = JSON.parse(texto);
+      const { em, evento, sessao, projeto } = JSON.parse(texto);
       const instante = Date.parse(em);
-      if (Number.isNaN(instante) || typeof projeto !== "string") throw new Error("linha incompleta");
-      if (!instantes.has(projeto)) instantes.set(projeto, []);
-      instantes.get(projeto).push(instante);
+      if (Number.isNaN(instante) || [evento, sessao, projeto].some((x) => typeof x !== "string")) throw new Error("linha incompleta");
+      eventos.push({ instante, evento, sessao, projeto });
     } catch {
       ilegiveis++;
     }
@@ -65,14 +64,34 @@ function somar(dia, projeto, ms) {
   const doDia = tempos.get(dia);
   doDia.set(projeto, (doDia.get(projeto) ?? 0) + ms);
 }
-for (const [projeto, lista] of instantes) {
-  lista.sort((a, b) => a - b);
-  lista.forEach((inicio, i) => {
-    const duracao = Math.min((lista[i + 1] ?? inicio) - inicio, TETO);
-    const { dia, ateMeiaNoite } = noFuso(inicio);
-    somar(dia, projeto, Math.min(duracao, ateMeiaNoite));
-    if (duracao > ateMeiaNoite) somar(noFuso(inicio + duracao).dia, projeto, duracao - ateMeiaNoite);
-  });
+function contar(projeto, inicio, fim) {
+  const { dia, ateMeiaNoite } = noFuso(inicio);
+  somar(dia, projeto, Math.min(fim - inicio, ateMeiaNoite));
+  if (fim - inicio > ateMeiaNoite) somar(noFuso(fim).dia, projeto, fim - inicio - ateMeiaNoite);
+}
+
+const encerradas = new Set();
+const projetos = new Map(); // projeto -> { abertas: sessão -> último evento, inicio, limite }
+eventos.sort((a, b) => a.instante - b.instante);
+for (const { instante, evento, sessao, projeto } of eventos) {
+  if (evento === "SessionStart") encerradas.delete(sessao);
+  // Os hooks em segundo plano podem gravar depois do fim: isso não reabre a sessão.
+  if (encerradas.has(sessao)) continue;
+
+  if (!projetos.has(projeto)) projetos.set(projeto, { abertas: new Map(), inicio: instante, limite: instante });
+  const atual = projetos.get(projeto);
+  contar(projeto, atual.inicio, Math.min(instante, atual.limite));
+  somar(noFuso(instante).dia, projeto, 0); // o projeto aparece no dia mesmo com um evento só
+
+  if (evento === "SessionEnd") {
+    encerradas.add(sessao);
+    atual.abertas.delete(sessao);
+  } else {
+    atual.abertas.set(sessao, instante);
+  }
+  // O tempo corre até 15 min depois do último evento de uma sessão ainda aberta.
+  atual.inicio = instante;
+  atual.limite = Math.max(instante, ...[...atual.abertas.values()].map((ultimo) => ultimo + TETO));
 }
 
 const formatar = (ms) => {
@@ -82,13 +101,13 @@ const formatar = (ms) => {
 
 console.log(`Tempo estimado por projeto, de ${primeiroDia} a ${diaISO(hoje)} (${FUSO})\n`);
 if (tempos.size === 0) console.log("Nenhuma atividade registrada no período.");
-for (const [dia, projetos] of [...tempos].sort(([a], [b]) => a.localeCompare(b))) {
+for (const [dia, doDia] of [...tempos].sort(([a], [b]) => a.localeCompare(b))) {
   console.log(dia);
-  for (const [projeto, ms] of [...projetos].sort(([, a], [, b]) => b - a)) {
+  for (const [projeto, ms] of [...doDia].sort(([, a], [, b]) => b - a)) {
     console.log(`  ${formatar(ms).padStart(6)}  ${projeto}`);
   }
 }
-console.log("\nÉ uma estimativa: soma os intervalos entre eventos do projeto, com até 15 min em cada um.");
+console.log("\nÉ uma estimativa: soma os intervalos entre eventos do projeto, com até 15 min em cada um e sem contar depois do fim da sessão.");
 console.log("Projetos tocados ao mesmo tempo contam cada um o seu.");
 if (ilegiveis) console.log(`Linhas ilegíveis, puladas: ${ilegiveis}.`);
 try {

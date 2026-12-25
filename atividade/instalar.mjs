@@ -1,8 +1,8 @@
-// Põe e tira o hook de atividade no ~/.claude/settings.json, sem mexer no resto.
+// Põe e tira o hook de atividade no settings.json do Claude Code, sem mexer no resto.
 // Uso: node atividade/instalar.mjs [--remover] [--simular]
-import { constants, copyFileSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { constants, copyFileSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { ehObjeto } from "./comum.mjs";
@@ -36,13 +36,14 @@ if (estranha) falhar(`Opção desconhecida: ${estranha}. Use --remover ou --simu
 const remover = opcoes.includes("--remover");
 const simular = opcoes.includes("--simular");
 
-let destino = join(homedir(), ".claude", "settings.json");
+let destino = resolve(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "settings.json");
 let texto = null;
 try {
   destino = realpathSync(destino); // se for um link (dotfiles), altera o arquivo de verdade
   texto = readFileSync(destino, "utf8");
 } catch (erro) {
   if (erro.code !== "ENOENT") falhar(`Não consegui ler ${destino}: ${erro.message}`);
+  if (lstatSync(destino, { throwIfNoEntry: false })) falhar(`${destino} é um link para um arquivo que não existe.`);
 }
 
 let config = {};

@@ -85,7 +85,6 @@ describe("registrar", () => {
       evento: "SessionStart",
       sessao: "3f0c1f6e-0000-4000-8000-000000000001",
       projeto: "site-ficticio",
-      ramo: "main",
     });
     const [arquivo] = readdirSync(dados);
     expect(arquivo).toBe(`${l[0].em.slice(0, 7)}.jsonl`);
@@ -93,8 +92,9 @@ describe("registrar", () => {
     expect(statSync(join(dados, arquivo)).mode & 0o777).toBe(0o600);
   });
 
-  it("por padrão, não grava pedido, arquivo, conteúdo, comando, saída nem mensagem", () => {
+  it("por padrão, não grava ramo, arquivo, pedido, conteúdo, comando, saída nem mensagem", () => {
     const p = repo("site-ficticio");
+    git(p, "checkout", "-q", "-b", "RAMO-SIGILOSO");
     configurar({ proprios: ["jarvis"] });
     registrar(pedido(p, "PEDIDO-SIGILOSO"));
     registrar(edicao(p, join(p, "ARQUIVO-SIGILOSO.ts")));
@@ -104,19 +104,64 @@ describe("registrar", () => {
     expect(bruto()).not.toMatch(/SIGILOSO|CONTEUDO|MENSAGEM|DESCRICAO|git commit|transcript/);
   });
 
-  it("no projeto próprio, grava o arquivo relativo e a 1ª linha do pedido, até 140 caracteres", () => {
+  it("no projeto próprio, grava o ramo e o arquivo relativo, mas nunca o pedido", () => {
     const p = repo("jarvis");
     configurar({ proprios: ["jarvis"] });
-    registrar(pedido(p, `\n${"😀".repeat(200)}\nSEGUNDA-LINHA`));
+    registrar(pedido(p, "PEDIDO-SIGILOSO"));
     registrar(edicao(join(p, "src"), join(p, "src/a.ts"), "Write"));
     registrar(
       evento(p, "PostToolUse", { tool_name: "NotebookEdit", tool_input: { notebook_path: join(p, "n.ipynb"), new_source: "CONTEUDO" } }),
     );
     registrar(bash(p, "git commit -m 'MENSAGEM'", "[main abc1234] MENSAGEM"));
-    const l = linhas();
-    expect(l[0].pedido).toBe("😀".repeat(140));
-    expect(l.map((x) => x.arquivo)).toEqual([undefined, "src/a.ts", "n.ipynb", undefined]);
-    expect(bruto()).not.toMatch(/SEGUNDA|CONTEUDO|MENSAGEM/);
+    expect(linhas().map((x) => [x.ramo, x.arquivo])).toEqual([
+      ["main", undefined],
+      ["main", "src/a.ts"],
+      ["main", "n.ipynb"],
+      ["main", undefined],
+    ]);
+    expect(bruto()).not.toMatch(/SIGILOSO|CONTEUDO|MENSAGEM/);
+  });
+
+  it("com o .git que não resolve, para ali, usa o nome da pasta e nunca trata como próprio", () => {
+    const p = repo("jarvis");
+    const wt = join(p, "wt-windows");
+    const homonimo = join(casa, "outra/jarvis");
+    escrever(join(wt, ".git"), "gitdir: C:/code/jarvis/.git/worktrees/wt-windows\n");
+    escrever(join(homonimo, ".git"), "gitdir: C:/code/x\n");
+    configurar({ proprios: ["jarvis", "wt-windows"] });
+    registrar(edicao(join(wt, "src"), join(wt, "src/a.ts")));
+    registrar(edicao(homonimo, join(homonimo, "a.ts")));
+    registrar(edicao(p, join(homonimo, "a.ts"))); // sessão no próprio de verdade
+    expect(linhas().map(({ projeto, ramo, arquivo }) => [projeto, ramo, arquivo])).toEqual([
+      ["wt-windows", undefined, undefined],
+      ["jarvis", undefined, undefined],
+      ["jarvis", "main", undefined],
+    ]);
+  });
+
+  it("ignora o pedido que o Claude Code disparou sozinho", () => {
+    for (const source of ["loop_wakeup", "schedule_wakeup"]) registrar({ ...pedido(casa, "x"), source });
+    expect(linhas()).toEqual([]);
+    registrar({ ...pedido(casa, "x"), source: "user" });
+    expect(linhas()).toHaveLength(1);
+  });
+
+  it("procura o commit só no começo do comando", () => {
+    registrar(bash(casa, `${" ".repeat(1900)}git commit`));
+    registrar(bash(casa, `${" ".repeat(2000)}git commit`));
+    expect(linhas()).toHaveLength(1);
+  });
+
+  it("não perde a linha seguinte a uma que ficou pela metade", () => {
+    registrar(inicio(casa));
+    const arquivo = join(dados, readdirSync(dados)[0]);
+    writeFileSync(arquivo, '{"v":1,"em"', { flag: "a" });
+    registrar(inicio(casa));
+    registrar(inicio(casa));
+    const l = bruto().split("\n");
+    expect(l).toHaveLength(5);
+    expect(l[1]).toBe('{"v":1,"em"');
+    expect(JSON.parse(l[2]).evento).toBe("SessionStart");
   });
 
   it("não vaza o arquivo de outro projeto editado a partir do próprio, nem aninhado", () => {
@@ -128,43 +173,9 @@ describe("registrar", () => {
     expect(linhas().map((x) => x.arquivo)).toEqual([undefined, undefined]);
   });
 
-  // Montados em partes para o repo público não carregar nada com cara de segredo.
-  it.each([
-    "a senha é abc",
-    "PASSWORD=abc",
-    "DB_PASS: abc",
-    "olha meu token abc",
-    "api key abc",
-    "chave: abc",
-    "Authorization: Basic abc",
-    "leia o .env.local",
-    "SMTP_HOST=abc",
-    `usa ${"gh" + "p_"}${"a1".repeat(18)}`,
-    `usa ${"s" + "k-"}ant-api03-${"aB-".repeat(8)}`,
-    `usa ${"AK" + "IA"}IOSFODNN7EXAMPLE`,
-    `usa ${"ey" + "J"}hbGciOi.${"ey" + "J"}zdWIi.abc`,
-    "abre postgres://eu:abc@exemplo.invalid/db",
-    `bot 123456789:${"Ab-".repeat(11)}`,
-    `usa ${"9f8e7d6c".repeat(5)}`,
-    `${"x ".repeat(100)}senha abc`,
-  ])("esconde o pedido com segredo: %s", (texto) => {
-    const p = repo("jarvis");
-    configurar({ proprios: ["jarvis"] });
-    registrar(pedido(p, texto));
-    expect(linhas()[0].pedido).toBe("[oculto]");
-  });
-
-  it("não esconde pedido comum", () => {
-    const p = repo("jarvis");
-    configurar({ proprios: ["jarvis"] });
-    const texto = "corrige docs/passagens/2026-12-25-atividade.md e passa os testes de https://exemplo.invalid/a?b=1";
-    registrar(pedido(p, texto));
-    expect(linhas()[0].pedido).toBe(texto);
-  });
-
   it("worktree conta como o repo principal; sem git, vale o nome da pasta", () => {
     const p = repo("jarvis");
-    configurar({ proprios: ["jarvis"] });
+    configurar({ proprios: ["jarvis", "puro"] });
     git(p, "commit", "-q", "--allow-empty", "-m", "x");
     const wt = join(casa, "code/wt-outra");
     git(p, "worktree", "add", "-q", "-b", "outra/ideia", wt);
@@ -262,7 +273,7 @@ describe("registrar", () => {
     await Promise.all(
       Array.from({ length: 60 }, (_, i) => {
         const filho = spawn(process.execPath, [script("registrar")], { env, stdio: ["pipe", "ignore", "ignore"] });
-        filho.stdin.end(JSON.stringify({ ...pedido(p, "é".repeat(140)), session_id: `s${i}` }));
+        filho.stdin.end(JSON.stringify({ ...pedido(p, "x"), session_id: `s${i}` }));
         return new Promise((ok) => filho.on("exit", ok));
       }),
     );
@@ -359,6 +370,23 @@ describe("instalar", () => {
     expect(existsSync(settings)).toBe(false);
   });
 
+  it("recusa o settings.json que é um link quebrado", () => {
+    mkdirSync(dirname(settings));
+    symlinkSync(join(casa, "sumiu.json"), settings);
+    const r = instalar();
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("link");
+    expect(lstatSync(settings).isSymbolicLink()).toBe(true);
+    expect(existsSync(join(casa, "sumiu.json"))).toBe(false);
+  });
+
+  it("respeita o CLAUDE_CONFIG_DIR", () => {
+    env.CLAUDE_CONFIG_DIR = join(casa, "outro-claude");
+    expect(instalar().status).toBe(0);
+    expect(existsSync(settings)).toBe(false);
+    expect(readFileSync(join(casa, "outro-claude/settings.json"), "utf8")).toContain("jarvis-atividade");
+  });
+
   it("mantém o link simbólico", () => {
     const real = join(casa, "dotfiles/settings.json");
     escrever(real, original);
@@ -386,10 +414,10 @@ describe("instalar", () => {
 
 describe("resumo", () => {
   const gravar = (...eventos) => {
-    for (const [em, projeto, sessao = "a"] of eventos) {
+    for (const [em, projeto, sessao = "a", evento = "Stop"] of eventos) {
       const arquivo = join(dados, `${em.slice(0, 7)}.jsonl`);
       mkdirSync(dados, { recursive: true });
-      writeFileSync(arquivo, `${JSON.stringify({ v: 1, em, evento: "Stop", sessao, projeto })}\n`, { flag: "a" });
+      writeFileSync(arquivo, `${JSON.stringify({ v: 1, em, evento, sessao, projeto })}\n`, { flag: "a" });
     }
   };
   const TUDO = ["--dias", "9999"];
@@ -407,6 +435,36 @@ describe("resumo", () => {
     );
     expect(tabela()).toEqual(["2026-03-10", "0h27  jarvis", "0h08  site-ficticio"]);
     expect(resumo(...TUDO)).toContain("É uma estimativa");
+  });
+
+  const as = (hora, ...resto) => [`2026-03-10T${hora}:00.000Z`, "jarvis", ...resto];
+
+  it("não conta depois do SessionEnd, e só o SessionStart reabre a sessão", () => {
+    gravar(
+      as("13:00", "a", "SessionStart"),
+      as("13:10", "a", "SessionEnd"), // 10 min
+      as("13:11", "a", "Stop"), // atrasado: não reabre
+      as("13:20", "a", "SessionStart"), // a pausa não conta
+      as("13:24", "a", "Stop"), // 4 min
+      as("13:25", "a", "SessionEnd"), // 1 min
+      as("18:00", "b", "SessionStart"),
+    );
+    expect(tabela()).toEqual(["2026-03-10", "0h15  jarvis"]);
+  });
+
+  it("com outra sessão aberta, conta até 15 min depois do último evento dela", () => {
+    gravar(
+      as("13:00", "b"),
+      as("13:05", "a"),
+      as("13:10", "a", "SessionEnd"), // b segue aberta até 13:15
+      as("14:00", "c"),
+    );
+    expect(tabela()).toEqual(["2026-03-10", "0h15  jarvis"]);
+  });
+
+  it("não conta por causa de uma sessão esquecida, sem SessionEnd", () => {
+    gravar(as("10:00", "esquecida"), as("13:00", "a"), as("13:05", "a", "SessionEnd"), as("14:00", "c"));
+    expect(tabela()).toEqual(["2026-03-10", "0h20  jarvis"]); // 15 da esquecida + 5
   });
 
   it("divide na meia-noite de São Paulo, mesmo na virada do mês em UTC", () => {

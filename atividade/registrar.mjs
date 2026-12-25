@@ -1,35 +1,14 @@
 // Hook do Claude Code: acrescenta uma linha por evento ao registro local de atividade.
 // Nunca atrapalha a sessão: não escreve na tela e sempre sai com 0. Veja docs/atividade.md.
-import { chmodSync, closeSync, fchmodSync, mkdirSync, openSync, readFileSync, writeSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, fchmodSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, writeSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { lerConfig, pastaDados } from "./comum.mjs";
 
 const EVENTOS = ["SessionStart", "UserPromptSubmit", "PostToolUse", "Stop", "SessionEnd"];
 const EDICOES = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
 const GIT_COMMIT = /\bgit\s(?:[^\n;|&]*\s)?commit(?=\s|$)/;
-const LIMITE_PEDIDO = 140;
-
-// Na dúvida, esconde: um falso positivo só custa o texto daquele pedido.
-const SEGREDOS = [
-  /senha|passw|passphrase|pwd|secret|segredo|token|chave|credencia|credential|bearer|authorization|api.?key/i,
-  /(?<![a-z])(?:pass|key)(?![a-z])/i,
-  /\.env\b/i,
-  /\b[A-Z][A-Z0-9_]{2,}\s*=\s*\S/, // VARIAVEL=valor
-  /:\/\/[^\s]*@/, // URL com credencial
-  /\beyJ[\w-]+\./, // JWT
-  /-----BEGIN/,
-  /\b(?:sk|pk|rk|gh[opsur]|github_pat|glpat|xox[a-z]|npm|hf|whsec|GOCSPX)[-_][\w-]{8,}/,
-  /\b(?:AKIA|ASIA|AIza|ya29\.)[\w-]{8,}/,
-  /\b\d{6,}:[\w-]{20,}/, // robô do Telegram
-  /\b[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/i, // UUID
-  /(?=[A-Za-z_]*\d)[A-Za-z0-9_]{20,}/, // sequência longa com letras e números
-];
-
-function resumirPedido(texto) {
-  const linha = texto.trimStart().split(/[\r\n]/, 1)[0].slice(0, 4000).trim();
-  if (SEGREDOS.some((padrao) => padrao.test(linha))) return "[oculto]";
-  return Array.from(linha).slice(0, LIMITE_PEDIDO).join("");
-}
+// Pedidos que o próprio Claude Code dispara, sem ninguém no teclado.
+const AUTOMATICOS = ["loop_wakeup", "schedule_wakeup"];
 
 const ler = (arquivo) => {
   try {
@@ -54,6 +33,8 @@ function acharGit(pasta) {
         : basename(principal, ".git"); // repo bare
       return { raiz, nome, ramo: head.match(/^ref: refs\/heads\/(.+)$/)?.[1] };
     }
+    // Existe, mas não dá para seguir (ex.: worktree criada pelo git do Windows): não sabemos de que repo é.
+    if (existsSync(join(raiz, ".git"))) return { raiz, nome: basename(raiz), quebrado: true };
     if (raiz === dirname(raiz)) return null;
   }
 }
@@ -62,7 +43,7 @@ function acharGit(pasta) {
 function caminhoRelativo(arquivo, cwd, git) {
   if (typeof arquivo !== "string" || !isAbsolute(arquivo)) return undefined;
   const dono = acharGit(dirname(arquivo));
-  if (dono?.nome !== git?.nome) return undefined;
+  if (dono?.quebrado || dono?.nome !== git?.nome) return undefined;
   const caminho = relative(dono?.raiz ?? cwd, arquivo);
   return caminho.startsWith("..") ? undefined : caminho;
 }
@@ -70,8 +51,11 @@ function caminhoRelativo(arquivo, cwd, git) {
 function montarLinha(entrada, em) {
   const { hook_event_name: evento, session_id: sessao, tool_name: ferramenta, tool_input: dados } = entrada;
   if (!EVENTOS.includes(evento) || typeof sessao !== "string") return null;
+  if (evento === "UserPromptSubmit" && AUTOMATICOS.includes(entrada.source)) return null;
 
-  const commit = evento === "PostToolUse" && ferramenta === "Bash" && GIT_COMMIT.test(dados?.command);
+  // Só o começo do comando: num texto enorme, a busca ficaria lenta.
+  const comando = String(dados?.command ?? "").slice(0, 2000);
+  const commit = evento === "PostToolUse" && ferramenta === "Bash" && GIT_COMMIT.test(comando);
   const edicao = evento === "PostToolUse" && EDICOES.includes(ferramenta);
   if (evento === "PostToolUse" && !commit && !edicao) return null;
 
@@ -83,17 +67,15 @@ function montarLinha(entrada, em) {
   const esta = (lista) => lista.includes(pasta) || lista.includes(projeto);
   if (esta(config.ignorar)) return null;
 
-  const linha = { v: 1, em, evento, sessao, projeto, ramo: git?.ramo };
+  const linha = { v: 1, em, evento, sessao, projeto };
   if (commit) {
     // O git responde "[ramo abc1234] mensagem". Só o hash sai daqui.
     const saida = String(entrada.tool_response?.stdout ?? "");
     linha.commit = [...saida.matchAll(/^\[[^\]\n]* ([\da-f]{7,40})\] /gm)].at(-1)?.[1].slice(0, 12);
   }
-  if (esta(config.proprios)) {
+  if (esta(config.proprios) && !git?.quebrado) {
+    linha.ramo = git?.ramo;
     if (edicao) linha.arquivo = caminhoRelativo(dados?.file_path ?? dados?.notebook_path, cwd, git);
-    if (evento === "UserPromptSubmit" && typeof entrada.prompt === "string") {
-      linha.pedido = resumirPedido(entrada.prompt) || undefined;
-    }
   }
   return linha;
 }
@@ -102,11 +84,16 @@ function gravar(linha) {
   const pasta = pastaDados();
   mkdirSync(pasta, { recursive: true, mode: 0o700 });
   chmodSync(pasta, 0o700);
-  const arquivo = openSync(join(pasta, `${linha.em.slice(0, 7)}.jsonl`), "a", 0o600);
+  const arquivo = openSync(join(pasta, `${linha.em.slice(0, 7)}.jsonl`), "a+", 0o600);
   try {
     fchmodSync(arquivo, 0o600);
+    // Se a última linha ficou pela metade (disco cheio), começa outra em vez de colar nela.
+    const { size } = fstatSync(arquivo);
+    const ultimo = Buffer.from("\n");
+    if (size > 0) readSync(arquivo, ultimo, 0, 1, size - 1);
+    const quebra = ultimo.toString() === "\n" ? "" : "\n";
     // Uma única escrita em modo append: sessões simultâneas não se misturam.
-    writeSync(arquivo, `${JSON.stringify(linha)}\n`);
+    writeSync(arquivo, `${quebra}${JSON.stringify(linha)}\n`);
   } finally {
     closeSync(arquivo);
   }

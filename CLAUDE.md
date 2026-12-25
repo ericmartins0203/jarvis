@@ -15,7 +15,7 @@ App (Next.js 16) do assistente pessoal do Eric. As tarefas moram num Postgres (P
 - **O robô** (`src/lib/robo/`): `cena.ts` é o único arquivo que importa three e só entra por `import()`. Para trocar a figura, escreva outra `FonteDePontos`; não mexa na cena.
 - **Rotas que devolvem a agenda** conferem o Host com `hostPermitido`.
 - **Formato do tarefas.md:** o da skill `tarefas` do vault (inline fields do Dataview). Se mudar lá, atualize `src/lib/tarefas/parser.ts` e os testes.
-- **Hook de atividade** (`atividade/`): Node puro, sem dependência, sempre em silêncio e com saída 0; pedido e nome de arquivo só nos projetos próprios (`docs/atividade.md`).
+- **Hook de atividade** (`atividade/`): Node puro, sem dependência, sempre em silêncio e com saída 0; nunca o texto do pedido; ramo e nome de arquivo só nos projetos próprios (`docs/atividade.md`).
 - Código, UI e commits em português; commits no formato `tipo(escopo): resumo`.
 - Next.js 16 mudou APIs (ex.: `searchParams` é Promise, `connection()` no lugar de `unstable_noStore`, `refresh()` de `next/cache` nas Server Actions). Antes de usar uma API do Next, confira a documentação em `node_modules/next/dist/docs/`.
 
