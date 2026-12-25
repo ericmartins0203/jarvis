@@ -45,7 +45,7 @@ export function LinhaTarefa({ t, hoje, semPrazo, semProjeto, compacta, aoEscolhe
           <button
             type="button"
             onClick={() => edicao.editar(t)}
-            className={`block w-full text-left hover:underline hover:decoration-linha hover:underline-offset-[3px] ${classeTexto}`}
+            className={`relative block w-full text-left ${aoEscolherProjeto ? "" : "before:absolute before:inset-x-0 before:-inset-y-2"} hover:underline hover:decoration-linha hover:underline-offset-[3px] ${classeTexto}`}
           >
             {t.texto}
           </button>

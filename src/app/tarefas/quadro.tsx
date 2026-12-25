@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { dataCurta, dataPorExtenso, diaMes, ehDataValida, inicioDaSemana, prazoRelativo, somarDias } from "@/lib/tarefas/datas";
@@ -25,6 +26,7 @@ import { ProvedorDeEdicao, useEdicao, useQuadroEditavel } from "./edicao";
 import { AvisoDaAgenda, LinhaDeEvento, linhasDoDia, MarcaDeFeriado, useFeriados } from "./evento";
 import { Faixa } from "./faixa";
 import { LinhaTarefa } from "./linha-tarefa";
+import { useAtalhoNova } from "./usar-atalho-nova";
 
 type Vista = "lista" | "semana" | "mes" | "projetos";
 
@@ -96,12 +98,6 @@ function intervaloDaVista(
   return null;
 }
 
-/** Digitando num campo, as teclas são do campo, não atalhos. */
-function digitando(alvo: EventTarget | null) {
-  const el = alvo as HTMLElement | null;
-  return Boolean(el?.closest("input, textarea, select, [contenteditable=true], dialog"));
-}
-
 export function Quadro({ tarefas: doServidor, hoje, fuso, demo }: Props) {
   const estado = useEstadoNaUrl();
   const projetos = useMemo(
@@ -142,22 +138,15 @@ export function Quadro({ tarefas: doServidor, hoje, fuso, demo }: Props) {
   // Só pede a agenda dos dias que a vista mostra; na Lista, a do dia escolhido.
   const { agenda } = useAgenda(intervaloDaVista(estado, hoje));
 
-  // "n" abre uma nova tarefa, fora dos campos de texto.
-  useEffect(() => {
-    const aoTeclar = (e: KeyboardEvent) => {
-      if (e.key !== "n" || e.metaKey || e.ctrlKey || e.altKey || digitando(e.target)) return;
-      e.preventDefault();
-      novaTarefa();
-    };
-    window.addEventListener("keydown", aoTeclar);
-    return () => window.removeEventListener("keydown", aoTeclar);
-  });
+  useAtalhoNova(novaTarefa);
 
   return (
     <ProvedorDeEdicao valor={edicao}>
     <main className="mx-auto max-w-[68rem] px-4 pt-6 pb-20 sm:px-8 sm:pt-10">
       <header className="flex items-center justify-between gap-4">
-        <p className="text-[0.9375rem] font-extrabold tracking-[0.02em]">JARVIS</p>
+        <Link href="/" title="Página inicial" className="text-[0.9375rem] font-extrabold tracking-[0.02em]">
+          JARVIS
+        </Link>
         <div className="flex items-center gap-3">
           {demo && (
             <p className="rounded-[3px] border border-grafite/50 px-2 py-0.5 text-[0.75rem] whitespace-nowrap text-grafite">

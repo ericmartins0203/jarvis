@@ -77,7 +77,7 @@ const VERTICE = /* glsl */ `
     float brilho = max(ehOlho, ehAntena);
     vCor = mix(vCor, mix(olho, aviso, alerta), brilho);
     float pulso = 0.85 + 0.15 * sin(tempo * mix(1.1, 4.0, alerta));
-    vAlfa = mix(vAlfa, visivel * pulso, brilho);
+    vAlfa = mix(vAlfa, visivel * pulso * mix(0.9, 0.5, alerta), brilho);
 
     // Uma faixa de leitura desce devagar pelo corpo.
     float faixa = fract(tempo * 0.09) * 3.4 - 1.7;
