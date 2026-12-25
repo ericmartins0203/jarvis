@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { Evento, RespostaAgenda } from "@/lib/agenda/tipos";
 import { agendaTemDados, proximosEventos, type ProximoDia, type ResumoDoDia } from "@/lib/inicio/resumo";
-import { dataPorExtenso, minutosDaHora, nomeCurtoDoDia, prazoRelativo } from "@/lib/tarefas/datas";
+import { dataCurta, dataPorExtenso, diasEntre, minutosDaHora, nomeCurtoDoDia, prazoRelativo } from "@/lib/tarefas/datas";
 import { formatarMinutos } from "@/lib/tarefas/parser";
 import type { Tarefa } from "@/lib/tarefas/tipos";
 import { LinhaTarefa } from "../tarefas/linha-tarefa";
@@ -21,7 +21,7 @@ export function Painel({ id, titulo, detalhe, tom, children }: {
 }) {
   return (
     <section aria-labelledby={id} className={`moldura px-4 py-3.5 sm:px-5 ${tom === "oxido" ? "moldura-oxido" : ""}`}>
-      <h2 id={id} className={`flex items-baseline justify-between gap-4 text-[1.0625rem] font-bold ${tom === "oxido" ? "text-oxido" : ""}`}>
+      <h2 id={id} tabIndex={-1} className={`flex items-baseline justify-between gap-4 text-[1.0625rem] font-bold ${tom === "oxido" ? "text-oxido" : ""}`}>
         <span>{titulo}</span>
         {detalhe && <span className="text-[0.875rem] font-normal text-grafite tabular-nums">{detalhe}</span>}
       </h2>
@@ -56,7 +56,14 @@ export function BlocoDeTarefas({ resumo, hoje, aoCriar }: { resumo: ResumoDoDia;
       )}
       <Painel id="hoje" titulo="Hoje" detalhe={deHoje.length || undefined}>
         {deHoje.length > 0 ? (
-          <Lista tarefas={deHoje} hoje={hoje} semPrazo />
+          <>
+            <Lista tarefas={deHoje.slice(0, 8)} hoje={hoje} semPrazo />
+            {deHoje.length > 8 && (
+              <Link href={`/tarefas?dia=${hoje}`} className={`${linkDiscreto} mr-5`}>
+                Ver as {deHoje.length}
+              </Link>
+            )}
+          </>
         ) : (
           <p className="mt-2 text-grafite">{feitasHoje.length ? "Tudo feito por hoje." : "Nada para hoje."}</p>
         )}
@@ -80,7 +87,10 @@ function quando(e: Evento, hoje: string, min: number): { dia?: string; hora: str
   const comecou = e.inicio < hoje || (e.inicio === hoje && (!e.horaInicio || minutosDaHora(e.horaInicio) <= min));
   const dia = e.inicio <= hoje ? undefined : prazoRelativo(e.inicio, hoje);
   if (e.diaInteiro || !e.horaInicio) return { dia, hora: e.fim > e.inicio ? `até ${prazoRelativo(e.fim, hoje)}` : "dia inteiro", agora: false };
-  return { dia, hora: comecou ? `até ${e.horaFim}` : e.horaInicio, agora: comecou };
+  if (comecou) return { hora: e.fim > hoje ? `até ${prazoRelativo(e.fim, hoje)} ${e.horaFim}` : `até ${e.horaFim}`, agora: true };
+  // Vários dias (não só virar a noite): diz também quando acaba.
+  const longo = diasEntre(e.inicio, e.fim) > 1;
+  return { dia, hora: longo ? `${e.horaInicio} até ${dataCurta(e.fim)}` : e.horaInicio, agora: false };
 }
 
 export function BlocoDeEventos({ agenda, agora, hoje }: {
@@ -125,6 +135,14 @@ export function BlocoDeEventos({ agenda, agora, hoje }: {
     ) : (
       <p className="mt-2 text-grafite">Nenhum evento nos próximos 7 dias.</p>
     );
+    if (agenda.incompleta) {
+      corpo = (
+        <>
+          {corpo}
+          <p className="mt-1 text-[0.8125rem] text-grafite">Há eventos demais nestes dias: alguns não aparecem.</p>
+        </>
+      );
+    }
     if (agenda.desatualizada) {
       corpo = (
         <>
@@ -142,10 +160,16 @@ export function BlocoDeEventos({ agenda, agora, hoje }: {
 }
 
 export function BlocoDeCarga({ resumo }: { resumo: ResumoDoDia }) {
+  // Tarefas sem nenhuma estimativa não são "0h": é tempo que não se sabe.
+  const soSem = (lista: Tarefa[], sem: number) => lista.length > 0 && sem === lista.length;
+  const faltam = [
+    resumo.hojeSemEstimativa ? `${resumo.hojeSemEstimativa} de hoje` : "",
+    resumo.atrasadasSemEstimativa ? plural(resumo.atrasadasSemEstimativa, "atrasada", "atrasadas") : "",
+  ].filter(Boolean);
   const linhas = [
-    { nome: "Tarefas de hoje", min: resumo.estHojeMin, cor: "bg-robo" },
-    ...(resumo.agendaMin === null ? [] : [{ nome: "Agenda de hoje", min: resumo.agendaMin, cor: "bg-sinal" }]),
-    ...(resumo.atrasadas.length ? [{ nome: "Atrasadas", min: resumo.estAtrasadasMin, cor: "bg-oxido" }] : []),
+    { nome: "Tarefas de hoje", min: resumo.estHojeMin, semNada: soSem(resumo.hoje, resumo.hojeSemEstimativa), cor: "bg-robo" },
+    ...(resumo.agendaMin === null ? [] : [{ nome: "Agenda de hoje", min: resumo.agendaMin, semNada: false, cor: "bg-sinal" }]),
+    ...(resumo.atrasadas.length ? [{ nome: "Atrasadas", min: resumo.estAtrasadasMin, semNada: soSem(resumo.atrasadas, resumo.atrasadasSemEstimativa), cor: "bg-oxido" }] : []),
   ];
   const maior = Math.max(1, ...linhas.map((l) => l.min));
   return (
@@ -155,7 +179,11 @@ export function BlocoDeCarga({ resumo }: { resumo: ResumoDoDia }) {
           <div key={l.nome}>
             <div className="flex items-baseline justify-between gap-3">
               <dt className="text-[0.9375rem] text-grafite">{l.nome}</dt>
-              <dd className="text-[1.25rem] font-bold tabular-nums">{l.min ? formatarMinutos(l.min) : "0h"}</dd>
+              {l.semNada ? (
+                <dd className="text-[0.9375rem]">sem estimativa</dd>
+              ) : (
+                <dd className="text-[1.25rem] font-bold tabular-nums">{l.min ? formatarMinutos(l.min) : "0h"}</dd>
+              )}
             </div>
             <div aria-hidden className="mt-1 h-1 bg-linha">
               <div className={`h-full ${l.cor}`} style={{ width: `${(l.min / maior) * 100}%` }} />
@@ -163,11 +191,7 @@ export function BlocoDeCarga({ resumo }: { resumo: ResumoDoDia }) {
           </div>
         ))}
       </dl>
-      {resumo.semEstimativa > 0 && (
-        <p className="mt-3 text-[0.8125rem] text-grafite">
-          {plural(resumo.semEstimativa, "tarefa de hoje está", "tarefas de hoje estão")} sem estimativa.
-        </p>
-      )}
+      {faltam.length > 0 && <p className="mt-3 text-[0.8125rem] text-grafite">Sem estimativa: {faltam.join(" e ")}.</p>}
     </Painel>
   );
 }

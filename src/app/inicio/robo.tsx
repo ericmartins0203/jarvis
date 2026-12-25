@@ -5,6 +5,9 @@ import { bustoProcedural } from "@/lib/robo/busto";
 import type { Cena } from "@/lib/robo/cena";
 import type { EstadoDoRobo, FonteDePontos } from "@/lib/robo/tipos";
 
+/** Abaixo desta largura, menos pontos e mais grossos: é o robô ao lado da data. */
+const LARGURA_PEQUENA = 260;
+
 interface Props {
   estado: EstadoDoRobo;
   /** Para a cena (com o editor aberto, por exemplo). */
@@ -20,14 +23,26 @@ export function Robo({ estado, pausado = false, fonte = bustoProcedural, aoFalha
   const alvo = useRef<HTMLDivElement>(null);
   const cena = useRef<Cena | null>(null);
   const [pronta, setPronta] = useState(false);
+  const [pequeno, setPequeno] = useState<boolean | null>(null);
   const atual = useRef({ estado, pausado, aoFalhar });
   atual.current = { estado, pausado, aoFalhar };
   const ajustar = useRef(() => {});
 
+  // Cruzar o limite de largura refaz a cena, com outra quantidade de pontos.
   useEffect(() => {
     const el = alvo.current!;
+    const medir = () => setPequeno(el.clientWidth < LARGURA_PEQUENA);
+    medir();
+    const largura = new ResizeObserver(medir);
+    largura.observe(el);
+    return () => largura.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (pequeno === null) return;
+    const el = alvo.current!;
     const semMovimento = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const leve = window.matchMedia("(pointer: coarse)").matches || el.clientWidth < 260;
+    const toque = window.matchMedia("(pointer: coarse)").matches;
     let cancelado = false;
     let naTela = true;
 
@@ -40,7 +55,7 @@ export function Robo({ estado, pausado = false, fonte = bustoProcedural, aoFalha
     ajustar.current = pausarOuNao;
 
     const aoMover = (e: PointerEvent) => {
-      if (e.pointerType !== "mouse" || leve) return;
+      if (e.pointerType !== "mouse") return;
       const r = el.getBoundingClientRect();
       cena.current?.olhar(
         (e.clientX - (r.left + r.width / 2)) / (window.innerWidth / 2),
@@ -61,9 +76,9 @@ export function Robo({ estado, pausado = false, fonte = bustoProcedural, aoFalha
         if (cancelado) return;
         const nova = await criarCena(el, {
           fonte,
-          pontos: leve ? 2000 : 9000,
-          dprMax: leve ? 1.25 : 1.5,
-          fps: leve ? 30 : 60,
+          pontos: pequeno ? 1500 : 9000,
+          dprMax: pequeno ? 2 : 1.5,
+          fps: toque ? 30 : 60,
           parada: semMovimento.matches,
           estado: atual.current.estado,
           aoPerder: () => atual.current.aoFalhar(),
@@ -97,8 +112,9 @@ export function Robo({ estado, pausado = false, fonte = bustoProcedural, aoFalha
       tamanho.disconnect();
       cena.current?.descartar();
       cena.current = null;
+      setPronta(false);
     };
-  }, [fonte]);
+  }, [fonte, pequeno]);
 
   useEffect(() => cena.current?.estado(estado), [estado]);
   useEffect(() => ajustar.current(), [pausado]);

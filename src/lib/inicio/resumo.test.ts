@@ -19,8 +19,8 @@ const agenda = (d: Partial<RespostaAgenda> = {}): RespostaAgenda => ({
 describe("resumo do dia", () => {
   it("não soma as atrasadas na carga de hoje e conta as sem estimativa", () => {
     const r = resumirDia([tarefa({ estMin: 60 }), tarefa(), tarefa({ prazo: "2026-12-20", estMin: 90 })], null, HOJE);
-    expect([r.hoje.length, r.estHojeMin, r.semEstimativa]).toEqual([2, 60, 1]);
-    expect([r.atrasadas.length, r.estAtrasadasMin]).toEqual([1, 90]);
+    expect([r.hoje.length, r.estHojeMin, r.hojeSemEstimativa]).toEqual([2, 60, 1]);
+    expect([r.atrasadas.length, r.estAtrasadasMin, r.atrasadasSemEstimativa]).toEqual([1, 90, 0]);
   });
   it("separa as concluídas hoje", () => {
     const feita = tarefa({ feita: true, status: "feita", feito: HOJE, estMin: 30 });

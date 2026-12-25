@@ -15,13 +15,16 @@ export interface ResumoDoDia {
   feitasHoje: Tarefa[];
   estHojeMin: number;
   estAtrasadasMin: number;
-  /** Quantas de hoje não têm estimativa (a carga real é maior). */
-  semEstimativa: number;
+  /** Quantas não têm estimativa (a carga real é maior). */
+  hojeSemEstimativa: number;
+  atrasadasSemEstimativa: number;
   /** Minutos com compromisso hoje. null = não dá para saber. */
   agendaMin: number | null;
 }
 
 const soma = (tarefas: Tarefa[]) => tarefas.reduce((s, t) => s + (t.estMin ?? 0), 0);
+
+const semEstimativa = (tarefas: Tarefa[]) => tarefas.filter((t) => t.estMin === undefined).length;
 
 /** A agenda respondeu (agora ou há pouco), então a ausência de evento quer dizer algo. */
 export function agendaTemDados(agenda: RespostaAgenda | null): agenda is RespostaAgenda {
@@ -38,7 +41,8 @@ export function resumirDia(tarefas: Tarefa[], agenda: RespostaAgenda | null, hoj
     feitasHoje: doDia.filter((t) => t.feita),
     estHojeMin: soma(abertas),
     estAtrasadasMin: soma(atrasadas),
-    semEstimativa: abertas.filter((t) => t.estMin === undefined).length,
+    hojeSemEstimativa: semEstimativa(abertas),
+    atrasadasSemEstimativa: semEstimativa(atrasadas),
     agendaMin: agendaTemDados(agenda) ? minutosOcupados(agenda.eventos, hoje) : null,
   };
 }

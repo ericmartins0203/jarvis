@@ -106,7 +106,7 @@ html:has(.tema-escuro) {
   grid-template-areas: "titulo" "tarefas" "lado" "dias";
 }
 .area-robo {
-  height: 8rem;
+  height: 8.5rem;
 }
 @media (min-width: 40rem) {
   .grade-inicio:not(.sem-robo) {

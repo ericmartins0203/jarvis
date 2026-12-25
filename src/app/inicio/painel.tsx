@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useAgenda } from "@/components/usar-agenda";
 import { useAgora } from "@/components/usar-agora";
 import { proximosDias, resumirDia, type ResumoDoDia } from "@/lib/inicio/resumo";
 import { dataPorExtenso, somarDias } from "@/lib/tarefas/datas";
 import type { Tarefa } from "@/lib/tarefas/tipos";
 import { nomesDeProjetos, SEM_PROJETO } from "@/lib/tarefas/visao";
-import { ProvedorDeEdicao, useQuadroEditavel } from "../tarefas/edicao";
+import { ProvedorDeEdicao, useQuadroEditavel, type Edicao } from "../tarefas/edicao";
 import { useAtalhoNova } from "../tarefas/usar-atalho-nova";
 import { BlocoDeCarga, BlocoDeDias, BlocoDeEventos, BlocoDeTarefas } from "./blocos";
 import { Robo } from "./robo";
@@ -39,6 +39,30 @@ export function PainelDoDia({ tarefas: doServidor, hoje, fuso, demo }: Props) {
 
   const resumo = useMemo(() => resumirDia(tarefas, agenda, hoje), [tarefas, agenda, hoje]);
   const dias = useMemo(() => proximosDias(tarefas, agenda, hoje), [tarefas, agenda, hoje]);
+  // Concluir tira a linha da lista e o foco sumiria com ela: vai para a vizinha, ou para o título.
+  const foco = useRef<{ lista: string; posicao: number } | null>(null);
+  const edicaoDaHome = useMemo<Edicao>(
+    () => ({
+      ...edicao,
+      alternar(t) {
+        const li = document.activeElement?.closest("li");
+        const lista = li?.closest("section")?.getAttribute("aria-labelledby");
+        if (li && lista) foco.current = { lista, posicao: [...li.parentElement!.children].indexOf(li) };
+        edicao.alternar(t);
+      },
+    }),
+    [edicao],
+  );
+  useEffect(() => {
+    const f = foco.current;
+    if (!f) return;
+    foco.current = null;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const botoes = document.querySelectorAll<HTMLElement>(`section[aria-labelledby="${f.lista}"] > ul > li > button`);
+    const destino = botoes[Math.min(f.posicao, botoes.length - 1)] ?? document.getElementById("hoje");
+    destino?.focus({ preventScroll: true });
+  }, [tarefas]);
+
   const novaParaHoje = () => edicao.nova({ prazo: hoje });
   useAtalhoNova(novaParaHoje);
 
@@ -49,7 +73,7 @@ export function PainelDoDia({ tarefas: doServidor, hoje, fuso, demo }: Props) {
   }, [virou, agora?.min, router]);
 
   return (
-    <ProvedorDeEdicao valor={edicao}>
+    <ProvedorDeEdicao valor={edicaoDaHome}>
       <div className="tema-escuro min-h-dvh bg-fundo text-tinta">
         <main className="mx-auto max-w-[82rem] px-4 pt-5 pb-16 sm:px-8 sm:pt-8">
           <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
@@ -76,7 +100,7 @@ export function PainelDoDia({ tarefas: doServidor, hoje, fuso, demo }: Props) {
           {aviso && (
             <p role="alert" className="mt-4 flex items-baseline justify-between gap-4 rounded-[4px] border border-oxido/60 px-3 py-2 text-[0.9375rem] text-oxido">
               {aviso}
-              <button type="button" onClick={limparAviso} className="text-[0.8125rem] text-grafite hover:text-tinta">
+              <button type="button" onClick={limparAviso} className="-my-2 min-h-10 px-2 text-[0.8125rem] text-grafite hover:text-tinta">
                 Fechar
               </button>
             </p>
@@ -109,7 +133,12 @@ export function PainelDoDia({ tarefas: doServidor, hoje, fuso, demo }: Props) {
               <BlocoDeDias dias={dias} />
             </div>
           </div>
-          {demo && <p className="mt-8 text-[0.8125rem] text-grafite">Demo: tarefas e eventos são fictícios.</p>}
+          <footer className="mt-6 flex flex-wrap items-center gap-x-5 text-[0.8125rem] text-grafite">
+            <Link href="/agenda" className="inline-flex min-h-10 items-center underline underline-offset-[3px] hover:text-tinta">
+              Google Agenda
+            </Link>
+            {demo && <p>Demo: tarefas e eventos são fictícios.</p>}
+          </footer>
         </main>
         {editor}
       </div>

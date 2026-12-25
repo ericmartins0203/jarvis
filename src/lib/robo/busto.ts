@@ -12,6 +12,8 @@ interface Linha {
   grupo: number;
   /** Quantos pontos por comprimento, em relação às curvas do corpo. */
   densidade: number;
+  /** Quanto acompanha o olhar (padrão: 1, a cabeça). */
+  giro?: number;
 }
 
 const VOLTA = Math.PI * 2;
@@ -184,6 +186,8 @@ function pescoco(): Linha[] {
       linhas.push(
         anel([0, y + 0.034 * Math.sin(a), 0], r + 0.03 * Math.cos(a), X, Z, (d) => unit([d[0] * Math.cos(a), Math.sin(a), d[2] * Math.cos(a)]), GRUPO.corpo, 1),
       );
+      // Torce aos poucos, do ombro até a cabeça.
+      linhas[linhas.length - 1].giro = 0.75 - i * 0.25;
     }
   });
   return linhas;
@@ -260,7 +264,7 @@ export const bustoProcedural: FonteDePontos = (quantidade) => {
     ...orelha(-1),
     ...antena(),
     ...pescoco(),
-    ...ombros(niveis(15)),
+    ...ombros(niveis(15)).map((l) => ({ ...l, giro: 0.08 })),
   ];
 
   const trechos: { l: Linha; i: number; comprimento: number }[] = [];
@@ -276,6 +280,7 @@ export const bustoProcedural: FonteDePontos = (quantidade) => {
 
   const posicoes = new Float32Array(quantidade * 3);
   const normais = new Float32Array(quantidade * 3);
+  const giro = new Float32Array(quantidade);
   const grupos = new Uint8Array(quantidade);
   const acaso = sorteio(2412);
   let t = 0;
@@ -290,6 +295,7 @@ export const bustoProcedural: FonteDePontos = (quantidade) => {
       normais[n * 3 + e] = l.normais[i - 1][e] * (1 - k) + l.normais[i][e] * k;
     }
     grupos[n] = l.grupo;
+    giro[n] = l.giro ?? 1;
   }
-  return { posicoes, grupos, normais };
+  return { posicoes, grupos, normais, giro };
 };

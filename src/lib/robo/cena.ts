@@ -2,17 +2,18 @@
 // navegador e é carregada depois da página (veja src/app/inicio/robo.tsx).
 
 import {
-  AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
   Color,
+  CustomBlending,
+  MaxEquation,
   PerspectiveCamera,
   Points,
   Scene,
   ShaderMaterial,
   WebGLRenderer,
 } from "three";
-import type { EstadoDoRobo, FonteDePontos } from "./tipos";
+import { GRUPO, type EstadoDoRobo, type FonteDePontos } from "./tipos";
 
 export interface Cena {
   estado(e: EstadoDoRobo): void;
@@ -39,12 +40,19 @@ export interface OpcoesDaCena {
 }
 
 const VERTICE = /* glsl */ `
-  attribute float grupo;
-  uniform float tempo, alerta, tamanho, temNormais, piscar;
-  uniform vec2 olhos;
+  attribute float grupo, giro;
+  uniform float tempo, alerta, tamanho, temNormais, temOlhos, centroDosOlhos, piscar;
+  uniform vec2 olhos, olhar;
   uniform vec3 corpo, claro, olho, aviso;
   varying vec3 vCor;
   varying float vAlfa;
+
+  // Vira o ponto (ou a normal) para onde a cabeça olha.
+  vec3 virar(vec3 v, vec2 a) {
+    vec2 s = sin(a), c = cos(a);
+    v = vec3(v.x, c.x * v.y - s.x * v.z, s.x * v.y + c.x * v.z);
+    return vec3(c.y * v.x + s.y * v.z, v.y, c.y * v.z - s.y * v.x);
+  }
 
   void main() {
     vec3 p = position;
@@ -57,31 +65,38 @@ const VERTICE = /* glsl */ `
     p.x += alerta * 0.006 * sin(p.y * 70.0 + tempo * 9.0) * step(0.2, sin(p.y * 9.0 - tempo * 2.2));
     // Os olhos correm um pouco à frente da cabeça e piscam juntos.
     p.xy += ehOlho * olhos;
-    p.y = mix(p.y, 0.3 + olhos.y + (p.y - 0.3 - olhos.y) * piscar, ehOlho);
+    float centro = centroDosOlhos + olhos.y;
+    p.y = mix(p.y, centro + (p.y - centro) * piscar, ehOlho);
+    float altura = p.y;
+    // O eixo fica na altura do pescoço, para a cabeça não sair do lugar.
+    const vec3 PESCOCO = vec3(0.0, -0.2, 0.0);
+    p = virar(p - PESCOCO, olhar * giro) + PESCOCO;
 
     vec4 v = modelViewMatrix * vec4(p, 1.0);
-    vec3 n = normalMatrix * normal;
+    vec3 n = normalMatrix * virar(normal, olhar * giro);
     vec3 paraCamera = normalize(-v.xyz);
     float deFrente = mix(1.0, dot(n, paraCamera), temNormais);
     float chave = mix(0.7, max(0.0, dot(n, normalize(vec3(-0.5, 0.75, 0.6)))), temNormais);
     float borda = temNormais * pow(1.0 - clamp(deFrente, 0.0, 1.0), 2.5);
     float visivel = smoothstep(-0.02, 0.16, deFrente);
 
-    float luz = 0.13 + 0.85 * chave * chave + 0.4 * borda;
+    float luz = 0.2 + 1.0 * chave * chave + 0.45 * borda;
     vCor = mix(corpo, claro, clamp(luz * 0.9 + ehContorno * 0.25, 0.0, 1.0));
     vAlfa = visivel * clamp(luz + ehContorno * 0.22, 0.0, 1.0);
 
     // O busto se desfaz na base, em vez de terminar num corte.
-    vAlfa *= smoothstep(-1.04, -0.62, p.y);
+    vAlfa *= smoothstep(-1.04, -0.62, altura);
 
     float brilho = max(ehOlho, ehAntena);
     vCor = mix(vCor, mix(olho, aviso, alerta), brilho);
     float pulso = 0.85 + 0.15 * sin(tempo * mix(1.1, 4.0, alerta));
-    vAlfa = mix(vAlfa, visivel * pulso * mix(0.9, 0.5, alerta), brilho);
+    vAlfa = mix(vAlfa, visivel * pulso, brilho);
+    // Sem olhos na figura, quem avisa é o corpo.
+    vCor = mix(vCor, aviso, alerta * (1.0 - temOlhos) * 0.6);
 
     // Uma faixa de leitura desce devagar pelo corpo.
     float faixa = fract(tempo * 0.09) * 3.4 - 1.7;
-    vAlfa *= 1.0 + (1.0 - brilho) * 0.5 * smoothstep(0.1, 0.0, abs(p.y + faixa));
+    vAlfa *= 1.0 + (1.0 - brilho) * 0.5 * smoothstep(0.1, 0.0, abs(altura + faixa));
 
     gl_Position = projectionMatrix * v;
     gl_PointSize = tamanho * (1.0 + brilho * 0.35) / -v.z;
@@ -97,6 +112,7 @@ const FRAGMENTO = /* glsl */ `
     if (a < 0.01) discard;
     gl_FragColor = vec4(vCor, a);
     #include <colorspace_fragment>
+    gl_FragColor.rgb *= a;
   }
 `;
 
@@ -127,27 +143,45 @@ export async function criarCena(alvo: HTMLElement, o: OpcoesDaCena): Promise<Cen
     transparent: true,
     depthTest: false,
     depthWrite: false,
-    blending: AdditiveBlending,
+    // Fica o ponto mais claro, em vez de somar: onde eles se amontoam, a cor não estoura em branco.
+    blending: CustomBlending,
+    blendEquation: MaxEquation,
+    premultipliedAlpha: true,
     uniforms: {
       tempo: { value: 0 },
       alerta: { value: o.estado === "alerta" ? 1 : 0 },
       tamanho: { value: 1 },
       temNormais: { value: 0 },
+      temOlhos: { value: 0 },
+      centroDosOlhos: { value: 0 },
+      olhar: { value: [0, 0] },
       piscar: { value: 1 },
       olhos: { value: [0, 0] },
       corpo: { value: new Color("#2f6fae") },
       claro: { value: new Color("#b4dcff") },
-      olho: { value: new Color("#c8ebff") },
+      olho: { value: new Color("#a2dbff") },
       aviso: { value: new Color("#f0705c") },
     },
   });
 
+  let quantos = o.pontos;
   try {
     const nuvem = await o.fonte(o.pontos);
     geometria.setAttribute("position", new BufferAttribute(nuvem.posicoes, 3));
     geometria.setAttribute("normal", new BufferAttribute(nuvem.normais ?? new Float32Array(nuvem.posicoes.length), 3));
     geometria.setAttribute("grupo", new BufferAttribute(Float32Array.from(nuvem.grupos), 1));
+    quantos = Math.max(1, nuvem.grupos.length);
+    geometria.setAttribute("giro", new BufferAttribute(nuvem.giro ?? new Float32Array(quantos).fill(1), 1));
     material.uniforms.temNormais.value = nuvem.normais ? 1 : 0;
+    let soma = 0;
+    let olhos = 0;
+    nuvem.grupos.forEach((g, i) => {
+      if (g !== GRUPO.olhos) return;
+      soma += nuvem.posicoes[i * 3 + 1];
+      olhos++;
+    });
+    material.uniforms.temOlhos.value = olhos ? 1 : 0;
+    material.uniforms.centroDosOlhos.value = olhos ? soma / olhos : 0;
   } catch (erro) {
     geometria.dispose();
     material.dispose();
@@ -194,8 +228,9 @@ export async function criarCena(alvo: HTMLElement, o: OpcoesDaCena): Promise<Cen
     const x = ocioso ? Math.sin(t * 0.35) * 0.32 : ox;
     const y = ocioso ? Math.sin(t * 0.27) * 0.1 : oy;
     const k = 1 - Math.exp(-s * (ocioso ? 1.5 : 6));
-    robo.rotation.y += (x * YAW - robo.rotation.y) * k;
-    robo.rotation.x += (-y * PITCH - robo.rotation.x) * k;
+    const olhar = u.olhar.value as number[];
+    olhar[0] += (-y * PITCH - olhar[0]) * k;
+    olhar[1] += (x * YAW - olhar[1]) * k;
     const olhos = u.olhos.value as number[];
     olhos[0] += (x * 0.05 - olhos[0]) * k;
     olhos[1] += (y * 0.03 - olhos[1]) * k;
@@ -211,7 +246,7 @@ export async function criarCena(alvo: HTMLElement, o: OpcoesDaCena): Promise<Cen
       u.alerta.value = alvoAlerta;
       u.piscar.value = 1;
       u.olhos.value = [0, 0];
-      robo.rotation.set(0.02, -0.28, 0);
+      u.olhar.value = [0.02, -0.28];
       desenhar();
     } else {
       ultimo = performance.now();
@@ -236,8 +271,9 @@ export async function criarCena(alvo: HTMLElement, o: OpcoesDaCena): Promise<Cen
     camera.position.z = 4.35 * Math.max(1, 1.02 / camera.aspect);
     camera.updateProjectionMatrix();
     // O tamanho acompanha o espaço entre os pontos, que depende de quantos são.
-    u.tamanho.value = Math.max(1.5, altura * 0.0068 * Math.sqrt(9000 / o.pontos) ** 0.75) * dpr * camera.position.z;
-    if (parada && !pausada) desenhar();
+    u.tamanho.value = Math.max(2.1, altura * 0.0068 * Math.sqrt(9000 / quantos) ** 0.75) * dpr * camera.position.z;
+    // Mudar o tamanho apaga o canvas: sem animação rodando, é preciso redesenhar.
+    if (parada || pausada) desenhar();
   };
   redimensionar(alvo.clientWidth, alvo.clientHeight);
   rodar();
