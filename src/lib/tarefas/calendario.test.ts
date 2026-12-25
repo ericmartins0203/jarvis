@@ -51,6 +51,13 @@ describe("o dia na semana", () => {
     const { blocos } = montarDia([tarefa({ hora: "08:00" }), tarefa({ hora: "23:30", estMin: 180 })], DIA);
     expect(blocos.map((x) => [x.inicio, x.fim])).toEqual([[480, 510], [1410, 1440]]);
   });
+  it("compromisso da agenda e tarefa no mesmo horário dividem a largura", () => {
+    const evento = { id: "e", titulo: "Reunião", diaInteiro: false, livre: false, inicio: DIA, fim: DIA };
+    const parte = { evento, inicio: 555, fim: 600, continuaAntes: false, continuaDepois: false };
+    const { blocos, compromissos } = montarDia([tarefa({ hora: "09:00", estMin: 60 })], DIA, [parte]);
+    expect([blocos[0].coluna, blocos[0].colunas]).toEqual([0, 2]);
+    expect([compromissos[0].coluna, compromissos[0].colunas]).toEqual([1, 2]);
+  });
   it("feita em outro dia não ocupa horário", () => {
     const feita = tarefa({ prazo: "2026-12-20", hora: "09:00", feita: true, status: "feita", feito: DIA });
     const { blocos, semHora } = montarDia([feita], DIA);
