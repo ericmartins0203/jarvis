@@ -70,5 +70,39 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  # Cria (ou atualiza) o usuário restrito do MCP e sai: npm run mcp:preparar
+  permissoes:
+    profiles: [mcp]
+    image: pgvector/pgvector:pg18
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      # `:-` de propósito: com `:?`, quem não usa o MCP não subiria nem o app.
+      # Quem confere é o script SQL.
+      MCP_DB_PASSWORD: ${MCP_DB_PASSWORD:-}
+    volumes:
+      - ./infra/banco/usuario-mcp.sql:/usuario-mcp.sql:ro
+    command: ["psql", "-X", "-q", "-h", "db", "-U", "jarvis", "-d", "jarvis", "-f", "/usuario-mcp.sql"]
+    depends_on:
+      migrar:
+        condition: service_completed_successfully
+    restart: "no"
+
+  # O servidor MCP. Não fica no ar: o Claude inicia um por conversa, com
+  # `docker compose run --rm -T --no-deps mcp` (docs/mcp.md).
+  mcp:
+    profiles: [mcp]
+    build:
+      context: .
+      target: mcp
+    image: jarvis-mcp
+    environment:
+      DATABASE_URL: postgresql://jarvis_mcp:${MCP_DB_PASSWORD:-}@db:5432/jarvis
+      JARVIS_TZ: ${JARVIS_TZ:-America/Sao_Paulo}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"
+
 volumes:
   banco:

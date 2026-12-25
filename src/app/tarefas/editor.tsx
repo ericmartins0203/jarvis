@@ -13,6 +13,8 @@ interface Props {
   alvo: Alvo;
   hoje: string;
   projetos: string[];
+  /** A versão de quando o editor abriu, mais o que esta tela mesma moveu. */
+  versaoAtual: (t: Tarefa) => string | undefined;
   aoFechar: () => void;
 }
 
@@ -20,7 +22,7 @@ const campo = "w-full rounded-[4px] border border-linha bg-fundo px-2.5 py-1.5 t
 const rotulo = "mb-1 block text-[0.8125rem] font-semibold";
 
 /** Criar ou editar uma tarefa, num diálogo modal. */
-export function EditorDeTarefa({ alvo, hoje, projetos, aoFechar }: Props) {
+export function EditorDeTarefa({ alvo, hoje, projetos, versaoAtual, aoFechar }: Props) {
   const dialogo = useRef<HTMLDialogElement>(null);
   const campoTexto = useRef<HTMLTextAreaElement>(null);
   const [estado, salvar, salvando] = useActionState<Resposta | null, FormData>(salvarTarefa, null);
@@ -47,7 +49,7 @@ export function EditorDeTarefa({ alvo, hoje, projetos, aoFechar }: Props) {
 
   const apagar = () =>
     iniciarApagar(async () => {
-      const r = await apagarTarefa(t!.id);
+      const r = await apagarTarefa(t!.id, versaoAtual(t!));
       if (r.ok) dialogo.current?.close();
       else setErroApagar(r.mensagem);
     });
@@ -70,6 +72,8 @@ export function EditorDeTarefa({ alvo, hoje, projetos, aoFechar }: Props) {
         onSubmit={(e) => {
           e.preventDefault();
           const dados = new FormData(e.currentTarget);
+          // Se a tarefa mudou no meio (o Claude, outra aba), o servidor recusa e avisa.
+          dados.set("versao", (t && versaoAtual(t)) ?? "");
           startTransition(() => salvar(dados));
         }}
         className="p-5 sm:p-6"

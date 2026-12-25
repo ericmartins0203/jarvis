@@ -37,6 +37,8 @@ export interface Tarefa {
   avisos: string[];
   /** Desempate na ordenação: a linha no arquivo ou a ordem de criação. */
   ordem: number;
+  /** Muda a cada gravação; serve para não sobrescrever o que mudou no meio. Só no que está guardado. */
+  versao?: string;
 }
 
 /** O que a tela manda ao criar ou editar uma tarefa, já validado. */
@@ -48,4 +50,15 @@ export interface DadosTarefa {
   prio: Prioridade;
   projeto?: string;
   status: Status;
+}
+
+/** Mudança parcial: campo ausente fica como está; null limpa. */
+export interface Alteracao {
+  texto?: string;
+  prazo?: string | null;
+  hora?: string | null;
+  est?: string | null;
+  prio?: Prioridade;
+  projeto?: string | null;
+  status?: Status;
 }

@@ -1,6 +1,7 @@
 # Imagens do JARVIS. As mesmas rodam no notebook (compose.yaml) e, na
 # Etapa 2, na VPS:
 #   app        — o servidor do Next (standalone), sem root
+#   mcp        — o servidor MCP, um arquivo só, iniciado pelo Claude (docs/mcp.md)
 #   migracoes  — roda `prisma migrate deploy` e sai
 
 FROM node:22-alpine AS base
@@ -30,6 +31,20 @@ COPY package.json prisma.config.ts ./
 COPY prisma ./prisma
 USER node
 CMD ["./node_modules/.bin/prisma", "migrate", "deploy"]
+
+# Um arquivo só, com as dependências dentro. Não precisa do build do Next.
+FROM base AS mcp-build
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+RUN npx prisma generate && npm run mcp:bundle
+
+FROM base AS mcp
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --from=mcp-build /app/dist/mcp.mjs ./mcp.mjs
+USER node
+CMD ["node", "mcp.mjs"]
 
 FROM base AS app
 WORKDIR /app
