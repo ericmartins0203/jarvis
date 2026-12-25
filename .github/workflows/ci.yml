@@ -121,3 +121,32 @@ jobs:
       - name: Logs
         if: always()
         run: docker compose logs
+
+  # Os scripts da VPS, com o Docker de verdade e um repositório restic local.
+  backup:
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: senhadoci
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shellcheck
+        run: shellcheck infra/vps/*.sh
+      - name: O compose da VPS é válido e não abre o banco
+        run: |
+          JARVIS_TAG=ci docker compose -f compose.yaml -f compose.vps.yaml config --format json \
+            | jq -e '(.services.db | has("ports") | not)
+                and ([.services.app.ports[].host_ip] == ["127.0.0.1"])
+                and ([.services[] | has("build")] | any | not)'
+      - name: Instala o restic
+        run: sudo apt-get update -q && sudo apt-get install -y -q restic
+      - run: docker compose up -d --build --wait app
+      - name: Backup → restauração, e o dump que falha
+        run: ./infra/vps/testar-backup.sh
+        env:
+          JARVIS_TESTE_DESTRUTIVO: 1
+      - name: O app voltou depois da restauração
+        run: |
+          curl -fsS http://127.0.0.1:3000/api/tarefas \
+            | jq -e '[.tarefas[].texto] == ["Tarefa fictícia do backup"]'
+      - name: O Postgres temporário foi embora
+        run: test -z "$(docker ps -aq --filter name=jarvis-restauracao)"

@@ -17,4 +17,5 @@ next-env.d.ts
 src/generated/
 Dockerfile
 compose.yaml
+compose.vps.yaml
 .dockerignore

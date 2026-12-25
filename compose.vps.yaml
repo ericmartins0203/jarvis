@@ -1,0 +1,26 @@
+# O que muda na VPS, por cima do compose.yaml. Guia: docs/deploy.md
+#
+# As imagens vêm prontas do GHCR, com a tag do commit. Quem escreve JARVIS_TAG
+# e COMPOSE_FILE no .env da VPS é o infra/vps/implantar.sh; depois do primeiro
+# deploy, `docker compose ps` em /opt/jarvis já usa os dois arquivos.
+
+x-log: &log
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+services:
+  db:
+    # Nem no 127.0.0.1: só os outros containers falam com o banco.
+    ports: !reset []
+    logging: *log
+
+  migrar:
+    build: !reset null
+    image: ghcr.io/ericmartins0203/jarvis-migracoes:${JARVIS_TAG:?falta a versão; use o infra/vps/implantar.sh}
+    logging: *log
+
+  app:
+    # A porta continua a do compose.yaml: só em 127.0.0.1.
+    build: !reset null
+    image: ghcr.io/ericmartins0203/jarvis-app:${JARVIS_TAG:?falta a versão; use o infra/vps/implantar.sh}
+    logging: *log

@@ -36,7 +36,7 @@ echo "Endereço no Tailscale: $IP_TS (nome: jarvis)"
 
 # ---------------------------------------------------------------------------
 passo "3/3 Fechar o SSH para a internet"
-if ! ufw status | grep -qE '^OpenSSH +ALLOW +Anywhere'; then
+if ! grep -qE '^OpenSSH +ALLOW +Anywhere' <<< "$(ufw status)"; then
   echo "O SSH já está fechado para a internet."
 else
   aviso "Teste antes. No notebook, com o Tailscale ligado, abra OUTRO terminal:"

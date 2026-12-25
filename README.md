@@ -94,6 +94,8 @@ Eles apagam as tabelas antes de cada teste. Use um banco só para isso, nunca o 
 
 A VPS que vai receber o JARVIS se prepara com os scripts de `infra/vps/`. O passo a passo está em [docs/vps.md](docs/vps.md).
 
+O deploy é manual, pelo GitHub Actions: publica as imagens no GHCR, entra no Tailscale só durante o deploy e, se o app novo não ficar saudável, volta o anterior. O banco vai todo dia, criptografado, para um armazenamento S3 compatível. Segredos, primeiro deploy e restauração: [docs/deploy.md](docs/deploy.md).
+
 ## Formato do tarefas.md
 
 O importador entende o formato da skill `tarefas` do vault, com inline fields do Dataview:
