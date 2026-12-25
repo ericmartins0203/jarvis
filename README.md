@@ -10,7 +10,7 @@ Assistente pessoal que roda no meu notebook (e, depois, numa VPS), ao lado do me
 
 - atrasadas, tarefas de hoje, próximos eventos, carga do dia e os próximos 7 dias; dá para criar, editar e concluir ali mesmo;
 - o anel do dia: um mostrador de 24 h com a hora de agora, os compromissos e as tarefas com horário; passar o mouse ou focar mostra o título;
-- um androide em three.js que vira a cabeça para o mouse e entra em alerta quando há atrasadas. Ele é modelado por código (`src/lib/robo/busto.ts`), sem arquivo 3D, e trocável: a cena aceita qualquer `FonteDeFigura`;
+- um androide em three.js que vira a cabeça para o mouse e entra em alerta quando há atrasadas. Ele é modelado por código (`src/lib/robo/busto.ts`), sem arquivo 3D. Para usar um modelo pronto, escreve-se outro arquivo de cena com a mesma interface `Cena`;
 - em telas a partir de 1280×800, tudo cabe sem rolar; no celular, as tarefas vêm primeiro;
 - com movimento reduzido no sistema, o robô fica parado; sem WebGL, a hora ocupa o lugar dele e a página segue normal.
 

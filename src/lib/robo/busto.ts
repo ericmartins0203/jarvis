@@ -21,8 +21,10 @@ import type { FonteDeFigura } from "./tipos";
 
 const RAD = Math.PI / 180;
 
-const CASCO: Acabamento = { tom: 0.55, aspereza: 0.34 };
-const CASCO_ESCURO: Acabamento = { tom: 0.3, aspereza: 0.3 };
+const CASCO: Acabamento = { tom: 0.6, aspereza: 0.32 };
+const CASCO_ESCURO: Acabamento = { tom: 0.24, aspereza: 0.26 };
+/** Placas de metal claro: contrastam com as vizinhas escuras no crânio e no maxilar. */
+const CASCO_CLARO: Acabamento = { tom: 0.95, aspereza: 0.4 };
 const FRISO: Acabamento = { tom: 1, aspereza: 0.2 };
 /** Placas do peito: quase pretas e lisas, para só a borda acender. */
 const PEITO: Acabamento = { tom: 0.16, aspereza: 0.26 };
@@ -115,18 +117,18 @@ function modelarCabeca(m: Modelador) {
   moldura([[0.4, 0.036], [3.6, 0.04], [4.4, 0.036], [5, 0.024], [5.2, 0]], CASCO, (k) => (k > 3 ? 0.2 : 1));
 
   // A crista, do bico da testa até a nuca.
-  m.placa(trecho(-9.5, 9.5, 6.4, 92), { altura: 0.022, chanfro: 0.007, div: [6, 14], ac: CASCO });
+  m.placa(trecho(-9.5, 9.5, 6.4, 92), { altura: 0.022, chanfro: 0.007, div: [6, 14], ac: CASCO_CLARO });
   m.placa(trecho(-9.5, 9.5, 95, 142, false), { altura: 0.034, chanfro: 0.007, div: [6, 10], ac: CASCO_ESCURO });
 
   m.espelhar(() => {
     // Placas do crânio, têmpora e nuca.
-    m.placa(trecho(11.5, 40, 6.4, 90), { altura: 0.021, div: [9, 12], ac: CASCO });
-    m.placa(trecho(41.7, 68, 6.4, 88), { altura: 0.021, div: [9, 9], ac: CASCO });
-    m.placa(trecho(11.5, 40, 92, 140, false), { altura: 0.02, div: [9, 10], ac: CASCO_ESCURO });
-    m.placa(trecho(41.7, 68, 90, 136, false), { altura: 0.018, div: [9, 10], ac: CASCO });
+    m.placa(trecho(12, 40, 6.4, 89.5), { altura: 0.021, div: [9, 12], ac: CASCO_ESCURO });
+    m.placa(trecho(42.4, 68, 6.4, 87.5), { altura: 0.023, div: [9, 9], ac: CASCO_CLARO });
+    m.placa(trecho(12, 40, 92.5, 140, false), { altura: 0.02, div: [9, 10], ac: CASCO });
+    m.placa(trecho(42.4, 68, 90.5, 136, false), { altura: 0.02, div: [9, 10], ac: CASCO_ESCURO });
     m.placa(trecho(71, 112, 104, 146, false), { altura: 0.02, div: [10, 8], ac: CASCO_ESCURO });
     // Maxilar: duas peças que descem da orelha ao queixo.
-    m.placa(trecho(117, 140, 6.4, 106), { altura: 0.028, div: [8, 10], ac: CASCO });
+    m.placa(trecho(117, 139.6, 6.4, 106), { altura: 0.028, div: [8, 10], ac: CASCO_CLARO });
     m.placa(trecho(142.5, 156, 6.4, 100), { altura: 0.034, div: [6, 9], ac: CASCO_ESCURO });
     // Frisos finos ao longo da têmpora.
     for (const [a, de, ate] of [[26, 97, 134], [55, 95, 130]]) {

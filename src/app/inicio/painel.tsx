@@ -5,8 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAgenda } from "@/components/usar-agenda";
 import { useAgora } from "@/components/usar-agora";
-import { marcasDoDia } from "@/lib/inicio/anel";
-import { proximosDias, resumirDia, type ResumoDoDia } from "@/lib/inicio/resumo";
+import { angulo, marcasDoDia } from "@/lib/inicio/anel";
+import { agendaTemDados, oQueCabe, proximosDias, resumirDia, type ResumoDoDia } from "@/lib/inicio/resumo";
 import { dataPorExtenso, somarDias } from "@/lib/tarefas/datas";
 import type { Tarefa } from "@/lib/tarefas/tipos";
 import { nomesDeProjetos, SEM_PROJETO } from "@/lib/tarefas/visao";
@@ -15,9 +15,9 @@ import { useAtalhoNova } from "../tarefas/usar-atalho-nova";
 import { AnelDoDia, LegendaDoAnel } from "./anel";
 import { BlocoDeCarga, BlocoDeDias, BlocoDeEventos, BlocoDeTarefas } from "./blocos";
 import { LinhaDeEstado } from "./estado";
-import { Moldura, Placa } from "./moldura";
+import { Ligacoes, Moldura, Placa } from "./moldura";
 import { Robo } from "./robo";
-import { useLinhasQueCabem } from "./usar-linhas";
+import { useAlturaDaJanela } from "./usar-altura";
 
 interface Props {
   tarefas: Tarefa[];
@@ -47,8 +47,16 @@ export function PainelDoDia({ tarefas: doServidor, hoje, fuso, lidoEm, demo }: P
   const resumo = useMemo(() => resumirDia(tarefas, agenda, hoje), [tarefas, agenda, hoje]);
   const dias = useMemo(() => proximosDias(tarefas, agenda, hoje), [tarefas, agenda, hoje]);
   const minuto = agora?.dia === hoje ? agora.min : null;
-  const marcas = useMemo(() => marcasDoDia(tarefas, agenda, hoje, minuto), [tarefas, agenda, hoje, minuto]);
-  const cabem = useLinhasQueCabem();
+  const anel = useMemo(() => marcasDoDia(tarefas, agenda, hoje, minuto), [tarefas, agenda, hoje, minuto]);
+  const janela = useAlturaDaJanela();
+  const cabem = oQueCabe(janela, {
+    atrasadas: resumo.atrasadas.length,
+    hoje: resumo.hoje.length,
+    concluidas: resumo.feitasHoje.length > 0,
+    barras: 1 + Number(resumo.agendaMin !== null) + Number(resumo.atrasadas.length > 0),
+    notaDaCarga: resumo.hojeSemEstimativa + resumo.atrasadasSemEstimativa > 0,
+    avisoDaAgenda: agendaTemDados(agenda) && (agenda.desatualizada || agenda.incompleta),
+  });
   const abrirTarefa = (id: string) => {
     const t = tarefas.find((x) => x.id === id);
     if (t) edicao.editar(t);
@@ -92,22 +100,23 @@ export function PainelDoDia({ tarefas: doServidor, hoje, fuso, lidoEm, demo }: P
       <div className="tema-escuro hud text-tinta">
         <main className={`grade-inicio ${semRobo ? "sem-robo" : ""}`}>
           <Moldura />
-          <header className="flex min-w-0 items-center justify-between gap-x-4 [grid-area:topo]">
+          <Ligacoes chave={`${alerta} ${agenda?.estado}`} agora={minuto === null ? null : angulo(minuto)} />
+          <header className="flex min-w-0 items-center justify-between gap-x-3 [grid-area:topo]">
             <p className="placa">
               <Placa />
               JARVIS
             </p>
-            <div className="ml-auto flex items-center gap-1 text-[0.9375rem]">
-              {demo && <span className="mr-1 border border-grafite/50 px-2 py-0.5 text-[0.75rem] whitespace-nowrap text-grafite">demo</span>}
+            <div className="ml-auto flex items-center gap-0.5 text-[0.9375rem] sm:gap-1">
+              {demo && <span className="mr-1 border max-[22rem]:hidden border-grafite/50 px-1.5 py-0.5 text-[0.75rem] whitespace-nowrap text-grafite sm:px-2">demo</span>}
               <nav aria-label="Páginas" className="flex">
-                <Link href="/tarefas" className="inline-flex min-h-10 items-center px-2.5 text-grafite hover:text-tinta">Tarefas</Link>
+                <Link href="/tarefas" className="inline-flex min-h-10 items-center px-2 text-grafite hover:text-tinta sm:px-2.5">Tarefas</Link>
                 <Link href="/agenda" className="hidden min-h-10 items-center px-2.5 text-grafite hover:text-tinta sm:inline-flex">Agenda</Link>
               </nav>
               <button
                 type="button"
                 onClick={novaParaHoje}
                 title="Nova tarefa (atalho: n)"
-                className="botao-hud min-h-10 px-4 font-semibold whitespace-nowrap"
+                className="botao-hud min-h-10 px-3 font-semibold whitespace-nowrap sm:px-4"
               >
                 Nova tarefa
               </button>
@@ -121,35 +130,30 @@ export function PainelDoDia({ tarefas: doServidor, hoje, fuso, lidoEm, demo }: P
             <p className={`mt-1.5 lg:mt-0 lg:text-[0.9375rem] ${alerta ? "text-oxido" : "text-grafite"}`}>{frase(resumo)}</p>
           </div>
 
-          {aviso && (
-            <p role="alert" className="flex items-baseline justify-between gap-4 border border-oxido/60 bg-fundo px-3 py-2 text-[0.9375rem] text-oxido [grid-area:aviso]">
-              {aviso}
-              <button type="button" onClick={limparAviso} className="-my-2 min-h-10 px-2 text-[0.8125rem] text-grafite hover:text-tinta">
-                Fechar
-              </button>
-            </p>
-          )}
-
           <div className="min-w-0 [grid-area:tarefas]">
             <BlocoDeTarefas resumo={resumo} hoje={hoje} cabem={cabem} aoCriar={novaParaHoje} />
           </div>
-          {!semRobo && (
-            <div className={`area-robo ${alerta ? "em-alerta" : ""}`}>
-              <div className="quadro">
-                <Robo estado={alerta ? "alerta" : "calma"} pausado={Boolean(editor)} aoFalhar={() => setSemRobo(true)} />
-              </div>
+          <div className="palco">
+            <div className="palco-preso">
+              {!semRobo && (
+                <div className={`area-robo ${alerta ? "em-alerta" : ""}`}>
+                  <div className="quadro">
+                    <Robo estado={alerta ? "alerta" : "calma"} pausado={Boolean(editor)} aoFalhar={() => setSemRobo(true)} />
+                  </div>
+                </div>
+              )}
+              <section aria-label="O dia em 24 horas" className="area-anel">
+                <div className="quadro">
+                  <AnelDoDia marcas={anel.marcas} grupos={anel.grupos} agora={agora?.min ?? null} aoAbrir={abrirTarefa} />
+                </div>
+                <div className="legenda">
+                  <LegendaDoAnel passou={anel.marcas.some((m) => m.tipo === "tarefa" && m.estado === "passou")} />
+                </div>
+              </section>
             </div>
-          )}
-          <section aria-label="O dia em 24 horas" className="area-anel">
-            <div className="quadro">
-              <AnelDoDia marcas={marcas} agora={agora?.min ?? null} aoAbrir={abrirTarefa} />
-            </div>
-            <div className="legenda">
-              <LegendaDoAnel />
-            </div>
-          </section>
+          </div>
           <div className="moldura-lado flex min-w-0 flex-col gap-3 [grid-area:lado]">
-            <BlocoDeEventos agenda={agenda} agora={agora} hoje={hoje} />
+            <BlocoDeEventos agenda={agenda} agora={agora} hoje={hoje} limite={cabem.eventos} />
             <BlocoDeCarga resumo={resumo} />
           </div>
           <div className="min-w-0 [grid-area:dias]">
@@ -157,6 +161,15 @@ export function PainelDoDia({ tarefas: doServidor, hoje, fuso, lidoEm, demo }: P
           </div>
           <LinhaDeEstado agora={agora?.min ?? null} agenda={agenda} lidoEm={lidoEm} fuso={fuso} />
         </main>
+        {/* Preso à janela: a página pode estar rolada quando a gravação falha. */}
+        {aviso && (
+          <p role="alert" className="fixed inset-x-4 top-3 z-20 mx-auto flex max-w-[34rem] items-center justify-between gap-4 border border-oxido bg-fundo py-1 pr-1 pl-4 text-[0.9375rem] text-oxido lg:top-[4.5rem]">
+            {aviso}
+            <button type="button" onClick={limparAviso} className="min-h-10 shrink-0 px-3 text-[0.8125rem] text-grafite hover:text-tinta">
+              Fechar
+            </button>
+          </p>
+        )}
         {editor}
       </div>
     </ProvedorDeEdicao>

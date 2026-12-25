@@ -12,7 +12,7 @@ interface Props {
   estado: EstadoDoRobo;
   /** Para a cena (com o editor aberto, por exemplo). */
   pausado?: boolean;
-  /** De onde vem a figura. Troque aqui para usar um modelo pronto. */
+  /** De onde vem a figura. Um modelo pronto (GLB) pede outra cena: veja tipos.ts. */
   fonte?: FonteDeFigura;
   /** Sem WebGL, ou se a cena falhar: a página fecha o espaço. */
   aoFalhar: () => void;
@@ -59,7 +59,7 @@ export function Robo({ estado, pausado = false, fonte = bustoProcedural, aoFalha
       const r = el.getBoundingClientRect();
       cena.current?.olhar(
         (e.clientX - (r.left + r.width / 2)) / (window.innerWidth / 2),
-        -(e.clientY - (r.top + r.height * 0.45)) / (window.innerHeight / 2),
+        -(e.clientY - (r.top + r.height * 0.47)) / (window.innerHeight / 2),
       );
     };
     const aoMudarMovimento = () => cena.current?.parar(semMovimento.matches);

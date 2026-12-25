@@ -1,5 +1,7 @@
-// O contrato entre a cena e o que ela desenha. Para trocar o robô por um modelo
-// (um GLB, por exemplo), basta outra FonteDeFigura; a cena não muda.
+// O contrato entre a cena e o que ela desenha. Outra forma feita por código entra
+// como outra FonteDeFigura, sem mexer na cena: ela precisa trazer estes dados por
+// vértice. Um modelo pronto (GLB), com texturas e materiais próprios, não cabe
+// aqui: pede outro arquivo de cena que devolva a mesma interface `Cena` (cena.ts).
 
 export type EstadoDoRobo = "calma" | "alerta";
 

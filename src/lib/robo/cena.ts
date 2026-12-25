@@ -79,7 +79,7 @@ const VERTICE = /* glsl */ `
 
 const FRAGMENTO = /* glsl */ `
   uniform float alerta, pulso, abertura;
-  uniform vec2 mira;
+  uniform vec2 mira, olhar;
   uniform vec3 ciano, aviso;
   varying vec3 vPos, vNormal, vVisor, vObjeto;
   varying vec4 vAcab;
@@ -116,6 +116,37 @@ const FRAGMENTO = /* glsl */ `
     #define H(o) fract(sin(dot(i + o, vec3(127.1, 311.7, 74.7))) * 43758.5453)
     return mix(mix(mix(H(vec3(0,0,0)), H(vec3(1,0,0)), f.x), mix(H(vec3(0,1,0)), H(vec3(1,1,0)), f.x), f.y),
                mix(mix(H(vec3(0,0,1)), H(vec3(1,0,1)), f.x), mix(H(vec3(0,1,1)), H(vec3(1,1,1)), f.x), f.y), f.z);
+  }
+
+  float traco(vec2 p, vec2 a, vec2 b) {
+    vec2 ab = b - a;
+    return length(p - a - ab * clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0));
+  }
+
+  // Trilhas por dentro do vidro: feixes que entram pelas laterais, dobram e
+  // terminam num ponto. Acabamento, não dado: o meio do visor fica limpo, e um
+  // lado tem mais em cima e o outro mais embaixo, para não parecerem bigodes.
+  float trilhas(vec2 p) {
+    int embaixo = p.x > 0.0 ? 5 : 1, emCima = p.x > 0.0 ? 1 : 3;
+    p.x = abs(p.x);
+    float perto = 1.0, no = 1.0;
+    for (int i = 0; i < 5; i++) {
+      float k = float(i);
+      if (i < emCima) {
+        vec2 e = vec2(0.5 + 0.05 * k, 0.4 + 0.055 * k);
+        vec2 g = e + vec2(-0.09, 0.09);
+        perto = min(perto, min(traco(p, vec2(1.0, e.y), e), traco(p, e, g)));
+        no = min(no, abs(length(p - g - vec2(-0.01, 0.01)) - 0.011));
+      }
+      if (i >= embaixo) continue;
+      vec2 b = vec2(0.5 - 0.02 * k, -0.2 - 0.06 * k);
+      vec2 c = b + vec2(-0.07 - 0.012 * k);
+      vec2 d = c - vec2(0.05 + 0.1 * fract(k * 0.618), 0.0);
+      perto = min(perto, min(traco(p, vec2(1.0, b.y), b), min(traco(p, b, c), traco(p, c, d))));
+      no = min(no, abs(length(p - d + vec2(0.014, 0.0)) - 0.011));
+    }
+    float w = fwidth(p.y) * 1.2;
+    return max(smoothstep(0.0025 + w, 0.0, perto), smoothstep(0.003 + w, 0.0, no)) * smoothstep(0.03, 0.008, w);
   }
 
   void main() {
@@ -158,6 +189,14 @@ const FRAGMENTO = /* glsl */ `
       float nucleo = smoothstep(fina * 1.5, fina * 0.5, d) * ponta;
       float brilho = exp(-d * 13.0) * smoothstep(meia * 1.5, 0.0, abs(p.x));
       cor += (mix(acento, vec3(1.0), 0.55) * 1.9 * nucleo + acento * mix(0.2, 0.13, alerta) * brilho) * pulso;
+      // Atrás do vidro: as trilhas andam menos que a superfície quando a cabeça vira.
+      vec2 dentro = vVisor.xy - vec2(olhar.y, -olhar.x) * 0.16;
+      float miolo = smoothstep(1.0, 0.6, length(vVisor.xy * vec2(1.05, 0.95)));
+      float luzPerto = 0.5 + 1.4 * exp(-d * 4.0);
+      cor += acento * trilhas(dentro) * miolo * luzPerto * mix(0.11, 0.085, alerta) * (1.0 - nucleo);
+      // Dois arcos de reflexo da sala, bem fracos, na metade de baixo.
+      float arco = length(vVisor.xy * vec2(0.8, 1.0) - vec2(0.05, 0.55));
+      cor += AZUL * (smoothstep(0.012, 0.0, abs(arco - 1.12)) + 0.6 * smoothstep(0.008, 0.0, abs(arco - 1.17))) * 0.05 * miolo;
       // O fundo do visor clareia de leve embaixo da linha.
       cor += acento * 0.004 * smoothstep(0.9, -0.6, vVisor.y);
     }
@@ -359,8 +398,8 @@ export async function criarCena(alvo: HTMLElement, o: OpcoesDaCena): Promise<Cen
     renderer.setSize(largura, altura);
     camera.aspect = largura / altura;
     // Numa área estreita, afasta a câmera para os ombros caberem. Com o anel em
-    // volta, a cabeça fica a 45% da altura: é ali o centro dele.
-    const alturaDoOlhar = o.deBusto ? 0.08 : 0.25;
+    // volta, a cabeça fica a 47% da altura: é ali o centro dele.
+    const alturaDoOlhar = o.deBusto ? 0.08 : 0.297;
     camera.position.set(0, alturaDoOlhar + 0.07, DISTANCIA * (o.deBusto ? 0.93 : 1) * Math.max(1, 1 / camera.aspect));
     camera.lookAt(0, alturaDoOlhar, 0);
     camera.updateProjectionMatrix();

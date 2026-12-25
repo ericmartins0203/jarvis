@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Evento, RespostaAgenda } from "../agenda/tipos";
 import { paraTarefa } from "../tarefas/regras";
 import type { Tarefa } from "../tarefas/tipos";
-import { ABERTURA, angulo, marcasDoDia } from "./anel";
+import { ABERTURA, angulo, marcasDoDia as todas } from "./anel";
 
 const HOJE = "2026-12-24";
 let n = 0;
@@ -16,6 +16,8 @@ const evento = (d: Partial<Evento> = {}): Evento => ({
 const agenda = (eventos: Evento[], d: Partial<RespostaAgenda> = {}): RespostaAgenda => ({
   estado: "conectada", eventos, feriados: [], desatualizada: false, incompleta: false, ...d,
 });
+
+const marcasDoDia = (...a: Parameters<typeof todas>) => todas(...a).marcas;
 
 describe("ângulo no mostrador", () => {
   it("vai de uma ponta à outra, com o meio-dia no topo", () => {
@@ -38,17 +40,32 @@ describe("marcas do dia", () => {
     expect(marcasDoDia([], agenda([evento()], { estado: "indisponivel" }), HOJE, 0)).toEqual([]);
     expect(marcasDoDia([], null, HOJE, 0)).toEqual([]);
   });
-  it("a tarefa aberta passa do horário só depois da estimativa; a feita, nunca", () => {
-    const estados = (agora: number | null) =>
-      marcasDoDia([tarefa({ estMin: 60 }), tarefa(), tarefa({ feita: true, status: "feita", feito: HOJE })], null, HOJE, agora).map((m) => m.estado).sort();
-    expect(estados(null)).toEqual(["feita", "vem", "vem"]);
-    expect(estados(10 * 60 + 30)).toEqual(["agora", "feita", "passou"]);
-    expect(estados(11 * 60)).toEqual(["feita", "passou", "passou"]);
+  it("a tarefa aberta só passa depois da estimativa ou de 30 min, o que for maior; a feita, nunca", () => {
+    const estado = (t: Partial<Tarefa>, agora: number | null) => marcasDoDia([tarefa(t)], null, HOJE, agora)[0].estado;
+    const as = (h: number, m = 0) => h * 60 + m;
+    expect(estado({}, null)).toBe("vem");
+    expect([estado({}, as(9, 59)), estado({}, as(10)), estado({}, as(10, 29)), estado({}, as(10, 30))]).toEqual(["vem", "agora", "agora", "passou"]);
+    expect([estado({ estMin: 10 }, as(10, 29)), estado({ estMin: 10 }, as(10, 30))]).toEqual(["agora", "passou"]);
+    expect([estado({ estMin: 60 }, as(10, 59)), estado({ estMin: 60 }, as(11))]).toEqual(["agora", "passou"]);
+    expect(estado({ feita: true, status: "feita", feito: HOJE }, as(20))).toBe("feita");
   });
   it("separa em faixas o que se sobrepõe", () => {
-    const m = marcasDoDia([tarefa(), tarefa(), tarefa({ hora: "15:00" })], agenda([evento(), evento({ horaInicio: "10:30", horaFim: "12:00" }), evento({ horaInicio: "11:00" , horaFim: "12:00" })]), HOJE, 0);
+    const m = marcasDoDia([tarefa(), tarefa(), tarefa({ hora: "15:00" })], agenda([evento(), evento({ horaInicio: "10:30", horaFim: "12:00" }), evento({ horaInicio: "11:00", horaFim: "12:00" })]), HOJE, 0);
     expect(m.filter((x) => x.tipo === "evento").map((x) => x.faixa)).toEqual([0, 1, 0]);
     expect(m.filter((x) => x.tipo === "tarefa").map((x) => x.faixa)).toEqual([0, 1, 0]);
+  });
+  it("junta num +N o que não acha faixa, sem perder nada", () => {
+    const eventos = Array.from({ length: 5 }, () => evento());
+    const tarefas = [...Array.from({ length: 6 }, () => tarefa()), ...Array.from({ length: 4 }, () => tarefa({ hora: "18:00" }))];
+    const { marcas, grupos } = todas(tarefas, agenda(eventos), HOJE, 0);
+    expect(marcas).toHaveLength(3 + 3 + 3);
+    expect(grupos.map((g) => [g.inicio, g.marcas.length])).toEqual([[600, 5], [1080, 1]]);
+    const ids = [...marcas, ...grupos.flatMap((g) => g.marcas)].map((m) => m.id);
+    expect(new Set(ids).size).toBe(15);
+  });
+  it("não põe duas marcas na mesma faixa e no mesmo lugar", () => {
+    const { marcas } = todas(Array.from({ length: 12 }, (_, i) => tarefa({ hora: `10:${String(i * 5).padStart(2, "0")}` })), null, HOJE, 0);
+    for (const a of marcas) for (const b of marcas) if (a !== b && a.faixa === b.faixa) expect(Math.abs(a.inicio - b.inicio)).toBeGreaterThanOrEqual(28);
   });
   it("corta na meia-noite o que atravessa o dia e diz de onde vem", () => {
     const [antes, depois] = marcasDoDia([], agenda([
