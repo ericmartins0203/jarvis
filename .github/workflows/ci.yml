@@ -39,6 +39,8 @@ jobs:
       - run: npm test
       - run: npm run typecheck
       - run: npm run build
+      - name: O MCP vira um arquivo só
+        run: npm run mcp:bundle
 
   # As imagens sobem com o compose de verdade: banco, migração e app.
   imagem:
@@ -81,6 +83,40 @@ jobs:
             echo "O container do app conseguiu escrever em /app."
             exit 1
           fi
+      # Até aqui, sem MCP_DB_PASSWORD: o app sobe sem o MCP configurado.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Sem senha, o preparo do MCP para com um aviso
+        run: |
+          if docker compose run --rm permissoes 2> /tmp/preparo.txt; then exit 1; fi
+          grep -q 'Defina MCP_DB_PASSWORD' /tmp/preparo.txt
+      - name: Preparar o MCP duas vezes não perde dados
+        run: |
+          echo "MCP_DB_PASSWORD=$(openssl rand -hex 24)" > /tmp/mcp.env
+          set -a; . /tmp/mcp.env; set +a
+          contar() { docker compose exec -T db psql -U jarvis -d jarvis -Atc 'SELECT (SELECT count(*) FROM tarefas), (SELECT count(*) FROM mudancas)'; }
+          antes=$(contar)
+          npm run mcp:preparar
+          npm run mcp:preparar
+          test "$(contar)" = "$antes"
+      - name: O usuário do MCP só faz o que precisa
+        run: |
+          for sql in 'DELETE FROM tarefas' 'SELECT * FROM mudancas' 'SELECT * FROM conexao_google' 'CREATE TABLE x (i int)'; do
+            saida=$(docker compose exec -T db psql -h 127.0.0.1 -U jarvis_mcp -d jarvis -c "$sql" 2>&1) && { echo "Deixou: $sql"; exit 1; }
+            grep -q 'permission denied' <<< "$saida" || { echo "$saida"; exit 1; }
+          done
+      - name: O MCP funciona pela imagem, como o Claude chama
+        run: |
+          set -a; . /tmp/mcp.env; set +a
+          mcp="docker compose -f $PWD/compose.yaml run --rm -T --no-deps mcp"
+          npm run -s mcp:provar -- $mcp
+          docker compose exec -T db psql -U jarvis -d jarvis -Atc "SELECT DISTINCT origem FROM mudancas" | grep -qx mcp
+          test -z "$(docker ps -q --filter name=jarvis-mcp-run)"
+          docker compose stop db
+          npm run -s mcp:provar -- --sem-banco $mcp
       - name: Logs
         if: always()
         run: docker compose logs
