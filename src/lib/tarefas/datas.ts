@@ -120,6 +120,12 @@ export function dataPorExtenso(iso: string): string {
   return `${SEMANA_LONGA[diaDaSemana(iso)]}, ${d} de ${MESES[m - 1]}`;
 }
 
+/** "dezembro de 2026" */
+export function mesPorExtenso(iso: string): string {
+  const [a, m] = iso.split("-").map(Number);
+  return `${MESES[m - 1]} de ${a}`;
+}
+
 /**
  * O prazo em relação a hoje, do jeito que se fala:
  * "hoje", "amanhã", "ontem", "há 3 dias", "sex 04/12".

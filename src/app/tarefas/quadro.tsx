@@ -17,21 +17,25 @@ import {
   semana,
   SEM_PROJETO,
 } from "@/lib/tarefas/visao";
+import { semanasAte, tarefasDoDia } from "@/lib/tarefas/calendario";
+import { GradeDaSemana, Navegacao, VistaMes } from "./calendario";
 import { ProvedorDeEdicao, useEdicao, useQuadroEditavel } from "./edicao";
 import { Faixa } from "./faixa";
 import { LinhaTarefa } from "./linha-tarefa";
 
-type Vista = "lista" | "semana" | "projetos";
+type Vista = "lista" | "semana" | "mes" | "projetos";
 
 const VISTAS: { id: Vista; nome: string }[] = [
   { id: "lista", nome: "Lista" },
   { id: "semana", nome: "Semana" },
+  { id: "mes", nome: "Mês" },
   { id: "projetos", nome: "Projetos" },
 ];
 
 interface Props {
   tarefas: Tarefa[];
   hoje: string;
+  fuso: string;
   demo: boolean;
 }
 
@@ -67,6 +71,7 @@ function useEstadoNaUrl() {
     busca: params.get("q") ?? "",
     dia: params.get("dia") ?? undefined,
     semana: Number.parseInt(params.get("s") ?? "0", 10) || 0,
+    mes: Number.parseInt(params.get("m") ?? "0", 10) || 0,
     atualizar,
   };
 }
@@ -77,7 +82,7 @@ function digitando(alvo: EventTarget | null) {
   return Boolean(el?.closest("input, textarea, select, [contenteditable=true], dialog"));
 }
 
-export function Quadro({ tarefas: doServidor, hoje, demo }: Props) {
+export function Quadro({ tarefas: doServidor, hoje, fuso, demo }: Props) {
   const estado = useEstadoNaUrl();
   const projetos = useMemo(
     () => nomesDeProjetos(doServidor).filter((p) => p !== SEM_PROJETO),
@@ -265,9 +270,23 @@ export function Quadro({ tarefas: doServidor, hoje, demo }: Props) {
           <VistaSemana
             tarefas={visiveis}
             hoje={hoje}
+            fuso={fuso}
             deslocamento={estado.semana}
             aoMudar={(s) => estado.atualizar({ s: s ? String(s) : undefined })}
             aoVerAtrasadas={() => estado.atualizar({ v: undefined, dia: "atrasadas" })}
+          />
+        )}
+        {estado.vista === "mes" && (
+          <VistaMes
+            tarefas={visiveis}
+            hoje={hoje}
+            deslocamento={estado.mes}
+            aoMudar={(m) => estado.atualizar({ m: m ? String(m) : undefined })}
+            aoAbrirSemana={(dia) => {
+              const s = semanasAte(hoje, dia);
+              estado.atualizar({ v: "semana", s: s ? String(s) : undefined });
+            }}
+            aoAbrirDia={(dia) => estado.atualizar({ v: undefined, dia })}
           />
         )}
         {estado.vista === "projetos" && (
@@ -420,18 +439,20 @@ function VistaLista({
 function VistaSemana({
   tarefas,
   hoje,
+  fuso,
   deslocamento,
   aoMudar,
   aoVerAtrasadas,
 }: {
   tarefas: Tarefa[];
   hoje: string;
+  fuso: string;
   deslocamento: number;
   aoMudar: (s: number) => void;
   aoVerAtrasadas: () => void;
 }) {
   const edicao = useEdicao();
-  const dias = semana(tarefas, somarDias(hoje, deslocamento * 7));
+  const dias = useMemo(() => semana(tarefas, somarDias(hoje, deslocamento * 7)), [tarefas, hoje, deslocamento]);
   const deAntes = deslocamento === 0
     ? tarefas.filter((t) => !t.feita && t.prazo && t.prazo < dias[0].data)
     : [];
@@ -439,25 +460,13 @@ function VistaSemana({
 
   return (
     <div>
-      <div className="mb-5 flex flex-wrap items-baseline gap-x-4 gap-y-2">
-        <h2 className="text-[1.3125rem] font-bold tracking-[-0.01em]">
-          {diaMes(dias[0].data)} a {diaMes(dias[6].data)}
-        </h2>
-        {total > 0 && <span className="text-[0.875rem] text-grafite">{formatarMinutos(total)} estimadas</span>}
-        <div className="ml-auto flex gap-1 text-[0.875rem]">
-          <button type="button" onClick={() => aoMudar(deslocamento - 1)} className="rounded-[4px] border border-linha px-2.5 py-1 hover:bg-superficie">
-            Semana anterior
-          </button>
-          {deslocamento !== 0 && (
-            <button type="button" onClick={() => aoMudar(0)} className="rounded-[4px] border border-linha px-2.5 py-1 hover:bg-superficie">
-              Esta semana
-            </button>
-          )}
-          <button type="button" onClick={() => aoMudar(deslocamento + 1)} className="rounded-[4px] border border-linha px-2.5 py-1 hover:bg-superficie">
-            Próxima semana
-          </button>
-        </div>
-      </div>
+      <Navegacao
+        titulo={`${diaMes(dias[0].data)} a ${diaMes(dias[6].data)}`}
+        detalhe={total > 0 ? `${formatarMinutos(total)} estimadas` : undefined}
+        nome="semana"
+        atual={deslocamento === 0}
+        aoMudar={(d) => aoMudar(d === 0 ? 0 : deslocamento + d)}
+      />
 
       {deAntes.length > 0 && (
         <p className="mb-4 text-[0.9375rem]">
@@ -468,7 +477,11 @@ function VistaSemana({
         </p>
       )}
 
-      <div className="grid gap-x-3 gap-y-6 md:grid-cols-7">
+      <div className="hidden md:block">
+        <GradeDaSemana tarefas={tarefas} dias={dias} hoje={hoje} fuso={fuso} />
+      </div>
+      {/* No celular, sete colunas de horário não cabem: a semana vira uma lista por dia. */}
+      <div className="grid gap-y-6 md:hidden">
         {dias.map((d) => {
           const ehHoje = d.data === hoje;
           return (
@@ -499,7 +512,7 @@ function VistaSemana({
                 <p className="pt-2 text-[0.8125rem] text-grafite">Nenhum prazo</p>
               ) : (
                 <ul>
-                  {[...d.abertas, ...d.feitas].map((t) => (
+                  {tarefasDoDia(tarefas, d.data).map((t) => (
                     <LinhaTarefa key={t.id} t={t} hoje={hoje} semPrazo compacta />
                   ))}
                 </ul>

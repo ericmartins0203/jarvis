@@ -13,7 +13,8 @@ Assistente pessoal que roda no meu notebook (e, depois, numa VPS), ao lado do me
 - mudar o dia para depois conta como adiar, como na skill `tarefas` do vault;
 - histórico de cada mudança, com o antes e o depois;
 - a faixa do tempo: as atrasadas e os próximos 14 dias, com um bloco por tarefa e altura pela estimativa;
-- três vistas: **Lista** (atrasadas, hoje, amanhã, próximos 7 dias, depois, sem prazo), **Semana** e **Projetos**, com filtros guardados na URL.
+- quatro vistas, com filtros guardados na URL: **Lista** (atrasadas, hoje, amanhã, próximos 7 dias, depois, sem prazo), **Semana** (grade de horários), **Mês** e **Projetos**;
+- na Semana e no Mês, arrastar muda o dia e o horário; clicar num horário vazio cria a tarefa ali.
 
 `GET /api/tarefas` devolve o mesmo em JSON.
 

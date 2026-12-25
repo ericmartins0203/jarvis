@@ -18,7 +18,7 @@ export default async function PaginaTarefas() {
     <>
       <AtualizarAoFocar />
       <Suspense>
-        <Quadro tarefas={fonte.tarefas} hoje={fonte.hoje} demo={fonte.modo === "demo"} />
+        <Quadro tarefas={fonte.tarefas} hoje={fonte.hoje} fuso={fonte.fuso} demo={fonte.modo === "demo"} />
       </Suspense>
     </>
   );
