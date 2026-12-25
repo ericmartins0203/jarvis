@@ -92,7 +92,7 @@ Eles apagam as tabelas antes de cada teste. Use um banco só para isso, nunca o 
 | `MCP_DB_PASSWORD` | Senha do usuário restrito do servidor MCP, opcional. Veja [docs/mcp.md](docs/mcp.md). |
 | `SECOND_BRAIN_PATH` | Pasta do vault. Só o importador usa. Aceita `~`. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Credenciais do Google Agenda, opcionais. Veja [docs/google-agenda.md](docs/google-agenda.md). |
-| `JARVIS_URL` | O endereço em que você abre o JARVIS, para a volta do Google. Padrão: `http://localhost:3000`. |
+| `JARVIS_URL` | O endereço em que você abre o JARVIS, também usado na volta do Google. Fora ele, só `localhost` e `127.0.0.1` são aceitos. Padrão: `http://localhost:3000`. |
 | `JARVIS_ATIVIDADE` | Pasta do registro de atividade, para as sugestões de horas, opcional. Veja [docs/horas.md](docs/horas.md). |
 | `JARVIS_USUARIO` | `UID:GID` do container do app, se o seu usuário no WSL não for o 1000. |
 | `JARVIS_TZ` | Fuso usado para "hoje" e para a semana. Padrão: `America/Sao_Paulo`. |
