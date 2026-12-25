@@ -12,9 +12,14 @@ export function useAgora(fuso: string) {
       const d = new Date();
       setAgora({ dia: hojeNoFuso(fuso, d), min: minutosDaHora(hora.format(d)) });
     };
-    ler();
-    const id = setInterval(ler, 60_000);
-    return () => clearInterval(id);
+    // Acorda na virada de cada minuto, para o relógio da tela não ficar atrasado.
+    let id: ReturnType<typeof setTimeout>;
+    const marcar = () => {
+      ler();
+      id = setTimeout(marcar, 60_050 - (Date.now() % 60_000));
+    };
+    marcar();
+    return () => clearTimeout(id);
   }, [fuso]);
   return agora;
 }

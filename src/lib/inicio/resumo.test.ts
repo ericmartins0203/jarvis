@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Evento, RespostaAgenda } from "../agenda/tipos";
 import { paraTarefa } from "../tarefas/regras";
 import type { Tarefa } from "../tarefas/tipos";
-import { proximosDias, proximosEventos, resumirDia } from "./resumo";
+import { proximosDias, proximosEventos, repartirLinhas, resumirDia } from "./resumo";
 
 const HOJE = "2026-12-24";
 let n = 0;
@@ -67,5 +67,17 @@ describe("próximos dias", () => {
   });
   it("ignora dados de uma agenda que não respondeu", () => {
     expect(proximosDias([], agenda({ estado: "expirada", feriados: [{ data: "2026-12-25", nome: "Natal" }] }), HOJE)[0].feriado).toBeUndefined();
+  });
+});
+
+describe("linhas que cabem", () => {
+  it("divide o espaço e passa adiante o que sobra", () => {
+    expect(repartirLinhas(5, 2, 3)).toEqual({ atrasadas: 2, hoje: 3 });
+    expect(repartirLinhas(6, 9, 9)).toEqual({ atrasadas: 3, hoje: 3 });
+    expect(repartirLinhas(6, 9, 1)).toEqual({ atrasadas: 5, hoje: 1 });
+    expect(repartirLinhas(6, 0, 9)).toEqual({ atrasadas: 0, hoje: 6 });
+  });
+  it("sem limite de tela, vai até 5 e 8", () => {
+    expect(repartirLinhas(null, 20, 20)).toEqual({ atrasadas: 5, hoje: 8 });
   });
 });

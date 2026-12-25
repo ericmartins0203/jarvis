@@ -81,3 +81,13 @@ export function proximosDias(tarefas: Tarefa[], agenda: RespostaAgenda | null, h
     };
   });
 }
+
+/**
+ * Quantas linhas de cada lista cabem na tela. Hoje e atrasadas dividem o espaço;
+ * o que uma não usa, a outra aproveita. Sem limite de tela (celular), 5 e 8.
+ */
+export function repartirLinhas(cabem: number | null, atrasadas: number, hoje: number): { atrasadas: number; hoje: number } {
+  if (cabem === null) return { atrasadas: Math.min(5, atrasadas), hoje: Math.min(8, hoje) };
+  const deHoje = Math.min(hoje, 8, Math.max(Math.ceil(cabem / 2), cabem - atrasadas));
+  return { atrasadas: Math.min(atrasadas, 5, Math.max(1, cabem - deHoje)), hoje: deHoje };
+}
