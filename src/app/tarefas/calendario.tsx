@@ -302,16 +302,24 @@ export function GradeDaSemana({
     [tarefas, agenda, dias],
   );
 
-  // Abre às 8h, ou antes se houver tarefa mais cedo. Só ao trocar de semana e quando a agenda chega, para não pular ao editar.
+  // Abre às 8h, ou antes se houver algo mais cedo: ao trocar de semana e quando a
+  // agenda chega. Depois que a pessoa mexe na grade, não. (Comparar o scrollTop não
+  // serve: o navegador o ajusta sozinho quando o topo cresce.)
   const segunda = dias[0].data;
   const agendaChegou = agenda !== null;
+  const mexeu = useRef<string | null>(null);
+  const anotarQueMexeu = () => {
+    mexeu.current = segunda;
+  };
   useEffect(() => {
+    const grade = rolagem.current;
+    if (!grade || mexeu.current === segunda) return;
     const cedo = Math.min(8 * 60, ...semana.flatMap((d) => [
       ...d.blocos.map((b) => b.inicio),
       // O fim de um compromisso da véspera não puxa a grade para a madrugada.
       ...d.compromissos.flatMap((c) => (c.parte.continuaAntes ? [] : [c.inicio])),
     ]));
-    if (rolagem.current) rolagem.current.scrollTop = (cedo / 60) * PX_POR_HORA - 8;
+    grade.scrollTop = (cedo / 60) * PX_POR_HORA - 8;
   }, [segunda, agendaChegou]);
 
   const minutosNoMouse = (e: React.MouseEvent, pega = 0) =>
@@ -324,6 +332,10 @@ export function GradeDaSemana({
         tabIndex={0}
         role="region"
         aria-label="Semana com horários"
+        onWheel={anotarQueMexeu}
+        onTouchMove={anotarQueMexeu}
+        onPointerDown={anotarQueMexeu}
+        onKeyDown={anotarQueMexeu}
         className="relative max-h-[42rem] overflow-y-auto rounded-[4px] border border-linha"
       >
         <div className="sticky top-0 z-[5] grid grid-cols-[3.25rem_repeat(7,minmax(0,1fr))] border-b border-linha bg-superficie">
@@ -357,7 +369,7 @@ export function GradeDaSemana({
               </div>
               <div className="mt-1 max-h-32 min-h-6 space-y-0.5 overflow-y-auto">
                 {d.noTopo.map((e) => (
-                  <EtiquetaDeEvento key={e.id} evento={e} />
+                  <EtiquetaDeEvento key={e.id} evento={e} data={d.data} />
                 ))}
                 {d.semHora.map((t) => (
                   <Etiqueta key={t.id} t={t} hoje={hoje} />

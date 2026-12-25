@@ -19,3 +19,13 @@ it("precisa do ID e do segredo", () => {
   vi.stubEnv("GOOGLE_CLIENT_SECRET", "s");
   expect(configGoogle()).toEqual({ clientId: "id", clientSecret: "s" });
 });
+
+it("JARVIS_URL sem http:// ou quebrada cai no padrão", () => {
+  const aviso = vi.spyOn(console, "warn").mockImplementation(() => {});
+  for (const v of ["localhost:3134", "ftp://localhost", "://"]) {
+    vi.stubEnv("JARVIS_URL", v);
+    expect(urlDeRetorno()).toBe("http://localhost:3000/api/agenda/retorno");
+  }
+  expect(aviso).toHaveBeenCalledTimes(3);
+  aviso.mockRestore();
+});

@@ -32,7 +32,7 @@ export default async function PaginaAgenda({ searchParams }: { searchParams: Pro
   const endereco = urlBase().origin;
   const resultado =
     r === "endereco"
-      ? { texto: `Abra o JARVIS por ${endereco} para conectar: é para lá que o Google volta.`, erro: true }
+      ? { texto: `Abra o JARVIS por ${endereco} para mexer na conexão: é para lá que o Google volta.`, erro: true }
       : typeof r === "string" && Object.hasOwn(RESULTADOS, r)
         ? RESULTADOS[r]
         : undefined;

@@ -1,9 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import type { Intervalo, RespostaAgenda } from "@/lib/agenda/tipos";
+import type { EstadoAgenda, Intervalo, RespostaAgenda } from "@/lib/agenda/tipos";
 
 const A_CADA_MS = 5 * 60_000;
+
+function semDados(estado: EstadoAgenda): RespostaAgenda {
+  return { estado, eventos: [], feriados: [], desatualizada: false, incompleta: false };
+}
 
 /**
  * A agenda do intervalo, pedida pelo navegador: as tarefas aparecem sem
@@ -20,18 +24,15 @@ export function useAgenda(intervalo: Intervalo | null): { agenda: RespostaAgenda
     const corte = new AbortController();
     fetch(`/api/agenda?${chave}`, { signal: corte.signal })
       .then(async (r) => {
-        if (!r.ok) throw new Error(String(r.status));
-        const agenda = (await r.json()) as RespostaAgenda;
+        // 403: aberto por um endereço que não lê a agenda. Não é falha do Google: silêncio.
+        if (!r.ok && r.status !== 403) throw new Error(String(r.status));
+        const agenda = r.ok ? ((await r.json()) as RespostaAgenda) : semDados("nao-configurada");
         if (!corte.signal.aborted) setLida({ chave, agenda });
       })
       .catch(() => {
         if (corte.signal.aborted) return;
         // Nem o JARVIS respondeu: mantém o que já estava na tela para este intervalo.
-        setLida((antes) =>
-          antes?.chave === chave
-            ? antes
-            : { chave, agenda: { estado: "indisponivel", eventos: [], feriados: [], desatualizada: false, incompleta: false } },
-        );
+        setLida((antes) => (antes?.chave === chave ? antes : { chave, agenda: semDados("indisponivel") }));
       });
     return () => corte.abort();
   }, [chave, vez]);

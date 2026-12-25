@@ -128,6 +128,28 @@ describe("leitor da agenda", () => {
     expect((await leitor.carregar(I)).estado).toBe("desconectada");
   });
 
+  it("desconectar durante a leitura do banco não usa a conexão antiga", async () => {
+    const { leitor, buscar, conectar } = montar();
+    const pedido = leitor.carregar(I); // já leu a conexão, mas ainda não continuou
+    conectar(null);
+    leitor.esquecer();
+    expect((await pedido).estado).toBe("desconectada");
+    expect(buscar).not.toHaveBeenCalled();
+  });
+
+  it("feriado que não responde não segura os compromissos", async () => {
+    const { leitor, buscar } = montar();
+    const normal = buscar.getMockImplementation()!;
+    buscar.mockImplementation((u, o) =>
+      String(u).includes("holiday")
+        ? new Promise((_, nao) => o!.signal!.addEventListener("abort", () => nao(o!.signal!.reason)))
+        : normal(u, o),
+    );
+    const t = performance.now();
+    expect(await leitor.carregar(I)).toMatchObject({ estado: "conectada", eventos: [{ id: "e" }], feriados: [] });
+    expect(performance.now() - t).toBeLessThan(3_000);
+  });
+
   it("banco fora do ar vira indisponível", async () => {
     const leitor = criarLeitor({
       config: () => ({ clientId: "id", clientSecret: "SEGREDO" }),
