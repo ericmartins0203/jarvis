@@ -88,3 +88,36 @@ model ConexaoGoogle {
 
   @@map("conexao_google")
 }
+
+enum OrigemDaHora {
+  sugestao
+  timer
+  manual
+}
+
+/// Horas trabalhadas, por dia e projeto. Só o que o Eric confirmou ou lançou:
+/// o registro de atividade é lido do arquivo e nunca vem para o banco. Uma
+/// linha `sugestao` por dia e projeto (a restrição está na migração); com
+/// `minutos` 0, é a sugestão descartada.
+model Hora {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  data         DateTime     @db.Date
+  projeto      String
+  minutos      Int
+  origem       OrigemDaHora
+  nota         String?
+  criadaEm     DateTime     @default(now()) @map("criada_em") @db.Timestamptz(3)
+  atualizadaEm DateTime     @updatedAt @map("atualizada_em") @db.Timestamptz(3)
+
+  @@index([data])
+  @@map("horas")
+}
+
+/// O cronômetro que está correndo: no máximo uma linha (o CHECK está na migração).
+model Cronometro {
+  id      Int      @id @default(1)
+  projeto String
+  inicio  DateTime @db.Timestamptz(3)
+
+  @@map("cronometro")
+}
