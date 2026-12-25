@@ -3,17 +3,17 @@
 import { useEffect, useRef, useState } from "react";
 import { bustoProcedural } from "@/lib/robo/busto";
 import type { Cena } from "@/lib/robo/cena";
-import type { EstadoDoRobo, FonteDePontos } from "@/lib/robo/tipos";
+import type { EstadoDoRobo, FonteDeFigura } from "@/lib/robo/tipos";
 
-/** Abaixo desta largura, menos pontos e mais grossos: é o robô ao lado da data. */
+/** Abaixo desta largura, menos triângulos: é o robô ao lado da data. */
 const LARGURA_PEQUENA = 260;
 
 interface Props {
   estado: EstadoDoRobo;
   /** Para a cena (com o editor aberto, por exemplo). */
   pausado?: boolean;
-  /** De onde vêm os pontos. Troque aqui para usar uma imagem ou um modelo. */
-  fonte?: FonteDePontos;
+  /** De onde vem a figura. Um modelo pronto (GLB) pede outra cena: veja tipos.ts. */
+  fonte?: FonteDeFigura;
   /** Sem WebGL, ou se a cena falhar: a página fecha o espaço. */
   aoFalhar: () => void;
 }
@@ -28,7 +28,7 @@ export function Robo({ estado, pausado = false, fonte = bustoProcedural, aoFalha
   atual.current = { estado, pausado, aoFalhar };
   const ajustar = useRef(() => {});
 
-  // Cruzar o limite de largura refaz a cena, com outra quantidade de pontos.
+  // Cruzar o limite de largura refaz a cena, com outro detalhe e outro enquadramento.
   useEffect(() => {
     const el = alvo.current!;
     const medir = () => setPequeno(el.clientWidth < LARGURA_PEQUENA);
@@ -59,7 +59,7 @@ export function Robo({ estado, pausado = false, fonte = bustoProcedural, aoFalha
       const r = el.getBoundingClientRect();
       cena.current?.olhar(
         (e.clientX - (r.left + r.width / 2)) / (window.innerWidth / 2),
-        -(e.clientY - (r.top + r.height * 0.4)) / (window.innerHeight / 2),
+        -(e.clientY - (r.top + r.height * 0.47)) / (window.innerHeight / 2),
       );
     };
     const aoMudarMovimento = () => cena.current?.parar(semMovimento.matches);
@@ -76,8 +76,9 @@ export function Robo({ estado, pausado = false, fonte = bustoProcedural, aoFalha
         if (cancelado) return;
         const nova = await criarCena(el, {
           fonte,
-          pontos: pequeno ? 1500 : 9000,
-          dprMax: pequeno ? 2 : 1.5,
+          detalhe: pequeno ? 0.36 : 1,
+          deBusto: pequeno,
+          dprMax: pequeno || toque ? 1.25 : 1.5,
           fps: toque ? 30 : 60,
           parada: semMovimento.matches,
           estado: atual.current.estado,

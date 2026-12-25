@@ -5,7 +5,7 @@ import { SemBanco } from "@/components/sem-banco";
 import { carregarTarefas } from "@/lib/tarefas/fonte";
 import { PainelDoDia } from "./inicio/painel";
 
-export const viewport: Viewport = { themeColor: "#0d1319" };
+export const viewport: Viewport = { themeColor: "#050e14" };
 
 export default async function PaginaInicial() {
   await connection();
@@ -14,7 +14,7 @@ export default async function PaginaInicial() {
   return (
     <>
       <AtualizarAoFocar />
-      <PainelDoDia tarefas={fonte.tarefas} hoje={fonte.hoje} fuso={fonte.fuso} demo={fonte.modo === "demo"} />
+      <PainelDoDia tarefas={fonte.tarefas} hoje={fonte.hoje} fuso={fonte.fuso} lidoEm={new Date().toISOString()} demo={fonte.modo === "demo"} />
     </>
   );
 }

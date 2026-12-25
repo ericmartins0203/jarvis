@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Evento, RespostaAgenda } from "../agenda/tipos";
 import { paraTarefa } from "../tarefas/regras";
 import type { Tarefa } from "../tarefas/tipos";
-import { proximosDias, proximosEventos, resumirDia } from "./resumo";
+import { ALTURA, oQueCabe, type OQueTem, proximosDias, proximosEventos, resumirDia } from "./resumo";
 
 const HOJE = "2026-12-24";
 let n = 0;
@@ -67,5 +67,36 @@ describe("próximos dias", () => {
   });
   it("ignora dados de uma agenda que não respondeu", () => {
     expect(proximosDias([], agenda({ estado: "expirada", feriados: [{ data: "2026-12-25", nome: "Natal" }] }), HOJE)[0].feriado).toBeUndefined();
+  });
+});
+
+describe("o que cabe na janela", () => {
+  const tem = (d: Partial<OQueTem> = {}): OQueTem => ({ atrasadas: 2, hoje: 3, concluidas: false, barras: 3, notaDaCarga: false, avisoDaAgenda: false, ...d });
+  const altura = (janela: number, t: OQueTem) => {
+    const c = oQueCabe(janela, t);
+    const A = ALTURA;
+    return A.painel + A.link + (t.concluidas ? A.concluidas : 0) + c.hoje * A.linha
+      + (t.atrasadas ? A.painel + A.vao + c.atrasadas * A.linha + (c.atrasadas < t.atrasadas ? A.link : 0) : 0);
+  };
+  it("mostra tudo quando há espaço e divide quando não há", () => {
+    expect(oQueCabe(800, tem())).toMatchObject({ atrasadas: 2, hoje: 3 });
+    expect(oQueCabe(800, tem({ atrasadas: 0, hoje: 20 }))).toMatchObject({ atrasadas: 0, hoje: 8 });
+    const cheio = oQueCabe(900, tem({ atrasadas: 20, hoje: 20 }));
+    expect(Math.abs(cheio.atrasadas - cheio.hoje)).toBeLessThanOrEqual(1);
+  });
+  it("nunca passa da coluna, a partir de 700 px de altura", () => {
+    for (let janela = 700; janela <= 1400; janela += 10)
+      for (const atrasadas of [0, 1, 2, 5, 30])
+        for (const hoje of [0, 1, 3, 9, 30])
+          for (const concluidas of [false, true]) {
+            const t = tem({ atrasadas, hoje, concluidas });
+            expect(altura(janela, t)).toBeLessThanOrEqual(janela - ALTURA.fora);
+          }
+  });
+  it("mostra sempre ao menos uma de cada", () => {
+    expect(oQueCabe(400, tem({ atrasadas: 9, hoje: 9 }))).toEqual({ atrasadas: 1, hoje: 1, eventos: 1 });
+  });
+  it("no celular não depende da altura", () => {
+    expect(oQueCabe(null, tem({ atrasadas: 20, hoje: 20 }))).toEqual({ atrasadas: 5, hoje: 8, eventos: 5 });
   });
 });

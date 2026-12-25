@@ -1,28 +1,36 @@
-// O contrato entre a cena e o que ela desenha. Para trocar o robô por uma
-// imagem ou um modelo, basta outra FonteDePontos; a cena não muda.
+// O contrato entre a cena e o que ela desenha. Outra forma feita por código entra
+// como outra FonteDeFigura, sem mexer na cena: ela precisa trazer estes dados por
+// vértice. Um modelo pronto (GLB), com texturas e materiais próprios, não cabe
+// aqui: pede outro arquivo de cena que devolva a mesma interface `Cena` (cena.ts).
 
 export type EstadoDoRobo = "calma" | "alerta";
 
-/** A que parte cada ponto pertence: a cena anima e colore por grupo. */
-export const GRUPO = { corpo: 0, olhos: 1, antena: 2, contorno: 3 } as const;
-
-export interface NuvemDePontos {
-  /** xyz de cada ponto, centrados na origem, com altura perto de 2 e a frente em +z. */
+/**
+ * Uma malha só, com tudo que varia guardado por vértice: assim o robô inteiro
+ * sai numa chamada de desenho. A altura fica perto de 2, a frente é +z e o eixo
+ * da cabeça passa por x = 0.
+ */
+export interface Figura {
   posicoes: Float32Array;
+  normais: Float32Array;
+  indices: Uint32Array;
+  /** Quanto cada vértice acompanha o olhar: 0 fica no lugar (ombros), 1 gira junto (cabeça). */
+  giro: Float32Array;
   /**
-   * Um valor de GRUPO por ponto. Os olhos piscam em torno do próprio centro e
-   * mudam de cor no alerta; sem nenhum ponto de olhos (uma imagem inteira como
-   * corpo, por exemplo), é o corpo que muda de cor.
+   * Quatro valores por vértice, de 0 a 1:
+   * tom (borracha escura a metal claro), aspereza, luz própria e oclusão (0 = no fundo de um vão).
    */
-  grupos: Uint8Array;
-  /** Opcional: a normal de cada ponto. Com ela, a cena ilumina e esconde o que está de costas. */
-  normais?: Float32Array;
+  acabamento: Float32Array;
   /**
-   * Opcional: quanto cada ponto acompanha o olhar, de 0 (parado) a 1 (gira
-   * junto). Deixa a cabeça virar com os ombros no lugar. Sem ela, tudo gira.
+   * Três valores por vértice, só do vidro do visor: x e y no visor, de -1 a 1, e
+   * 1 no terceiro. No resto, zeros. A linha de luz é desenhada nestas coordenadas.
    */
-  giro?: Float32Array;
+  visor: Float32Array;
+  /** O ponto em torno do qual a cabeça gira. */
+  eixo: [number, number, number];
+  /** Brilhos suaves, sempre virados para a câmera. */
+  halos: { centro: [number, number, number]; raio: number; giro: number }[];
 }
 
-/** Pode devolver mais ou menos pontos do que a cena pediu: o tamanho deles se ajusta. */
-export type FonteDePontos = (quantidade: number) => NuvemDePontos | Promise<NuvemDePontos>;
+/** `detalhe` vai de 0 a 1: quanto menor, menos triângulos. */
+export type FonteDeFigura = (detalhe: number) => Figura | Promise<Figura>;

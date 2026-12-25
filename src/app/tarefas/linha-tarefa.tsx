@@ -14,11 +14,13 @@ interface Props {
   semProjeto?: boolean;
   /** Versão menor, para as colunas estreitas da semana. */
   compacta?: boolean;
+  /** O texto pode aparecer cortado: a dica do mouse traz ele inteiro. */
+  cortada?: boolean;
   aoEscolherProjeto?: (projeto: string) => void;
 }
 
 /** Uma tarefa. O círculo conclui ou reabre; o texto abre o editor. */
-export function LinhaTarefa({ t, hoje, semPrazo, semProjeto, compacta, aoEscolherProjeto }: Props) {
+export function LinhaTarefa({ t, hoje, semPrazo, semProjeto, compacta, cortada, aoEscolherProjeto }: Props) {
   const edicao = useEdicao();
   const grupo = t.feita ? undefined : grupoDe(t, hoje);
   const atrasada = grupo === "atrasadas";
@@ -45,6 +47,7 @@ export function LinhaTarefa({ t, hoje, semPrazo, semProjeto, compacta, aoEscolhe
           <button
             type="button"
             onClick={() => edicao.editar(t)}
+            title={cortada ? t.texto : undefined}
             className={`relative block w-full text-left ${aoEscolherProjeto ? "" : "before:absolute before:inset-x-0 before:-inset-y-2.5"} hover:underline hover:decoration-linha hover:underline-offset-[3px] ${classeTexto}`}
           >
             {t.texto}
@@ -89,7 +92,7 @@ export function LinhaTarefa({ t, hoje, semPrazo, semProjeto, compacta, aoEscolhe
                 {t.projeto}
               </button>
             ) : (
-              <span>{t.projeto}</span>
+              <span className="tarefa-projeto">{t.projeto}</span>
             ))}
           {t.est && <span title="Estimativa">{t.est}</span>}
           {t.adiada > 0 && (
