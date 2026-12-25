@@ -471,12 +471,15 @@ export function Navegacao({
   detalhe,
   nome,
   atual,
+  semProxima,
   aoMudar,
 }: {
   titulo: string;
   detalhe?: string;
   nome: "mês" | "semana";
   atual: boolean;
+  /** Não há o que ver depois desta (as horas param na semana de hoje). */
+  semProxima?: boolean;
   /** -1, +1 ou 0 para voltar a hoje. */
   aoMudar: (passo: -1 | 0 | 1) => void;
 }) {
@@ -492,7 +495,7 @@ export function Navegacao({
         <button type="button" onClick={() => aoMudar(0)} disabled={atual} className={`${botao} disabled:opacity-50`}>
           Hoje
         </button>
-        <button type="button" onClick={() => aoMudar(1)} aria-label={`próximo ${nome}`.replace("próximo semana", "próxima semana")} className={botao}>
+        <button type="button" onClick={() => aoMudar(1)} disabled={semProxima} aria-label={`próximo ${nome}`.replace("próximo semana", "próxima semana")} className={`${botao} disabled:opacity-50`}>
           Próxim{nome === "mês" ? "o" : "a"}
         </button>
       </div>

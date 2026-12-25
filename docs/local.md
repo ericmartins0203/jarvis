@@ -100,6 +100,7 @@ Os containers voltam sozinhos quando o Docker liga (`restart: unless-stopped`). 
 
 - As portas do app e do banco ficam presas em `127.0.0.1`: só o próprio notebook acessa. O acesso pelo celular vem com o Tailscale.
 - O app roda com um usuário sem privilégios, e o sistema de arquivos do container é só leitura.
+- Páginas, APIs e gravações só respondem por `localhost`, `127.0.0.1` ou o endereço do `JARVIS_URL`. Outro endereço leva um 403 que diz qual abrir. Isso impede que um site aberto no navegador leia o JARVIS apontando o domínio dele para o seu computador.
 - As Server Actions do Next conferem se o pedido veio da própria página.
 - O `.env` não entra na imagem (`.dockerignore`).
 
@@ -111,4 +112,5 @@ Os containers voltam sozinhos quando o Docker liga (`restart: unless-stopped`). 
 - **`port is already allocated` na 5432:** já existe outro Postgres no notebook. Use `JARVIS_DB_PORTA=5433` no `.env` e troque a porta na `DATABASE_URL`.
 - **`port is already allocated` na 3000:** o `npm run dev` (ou outro programa) está na porta. Pare o outro ou use o `JARVIS_PORTA`.
 - **O navegador do Windows não abre:** tente <http://127.0.0.1:3000>.
+- **"Endereço não permitido":** abra pelo endereço que a mensagem diz. Se é outro que você quer usar, ele vai no `JARVIS_URL` do `.env`.
 - **O caminho funciona no WSL, mas o Docker não acha:** rode o `docker compose` pelo terminal do WSL, não pelo PowerShell. No Docker Desktop, confira se a integração com a sua distribuição está ligada em Settings → Resources → WSL integration.

@@ -29,6 +29,7 @@ REVOKE ALL ON ALL TABLES IN SCHEMA public FROM jarvis_mcp;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM jarvis_mcp;
 
 GRANT USAGE ON SCHEMA public TO jarvis_mcp;
+-- O que não aparece abaixo (horas, cronômetro, conexão com o Google) ele não lê nem escreve.
 
 -- Tarefas: lê, cria e muda as colunas editáveis. Sem DELETE.
 GRANT SELECT, INSERT ON tarefas TO jarvis_mcp;

@@ -71,7 +71,7 @@ describe("próximos dias", () => {
 });
 
 describe("o que cabe na janela", () => {
-  const tem = (d: Partial<OQueTem> = {}): OQueTem => ({ atrasadas: 2, hoje: 3, concluidas: false, barras: 3, notaDaCarga: false, avisoDaAgenda: false, ...d });
+  const tem = (d: Partial<OQueTem> = {}): OQueTem => ({ atrasadas: 2, hoje: 3, concluidas: false, barras: 3, notaDaCarga: false, avisoDaAgenda: false, horas: false, ...d });
   const altura = (janela: number, t: OQueTem) => {
     const c = oQueCabe(janela, t);
     const A = ALTURA;
@@ -92,6 +92,16 @@ describe("o que cabe na janela", () => {
             const t = tem({ atrasadas, hoje, concluidas });
             expect(altura(janela, t)).toBeLessThanOrEqual(janela - ALTURA.fora);
           }
+  });
+  it("com o painel das horas, os eventos cedem o lugar dele", () => {
+    const A = ALTURA;
+    for (let janela = 700; janela <= 1400; janela += 10) {
+      const { eventos } = oQueCabe(janela, tem({ horas: true }));
+      const lado = A.painel + eventos * A.evento + A.vao + A.painel + 3 * A.barra + A.horas;
+      expect(lado).toBeLessThanOrEqual(janela - A.fora);
+      expect(oQueCabe(janela, tem()).eventos).toBeGreaterThanOrEqual(eventos);
+    }
+    expect(oQueCabe(800, tem({ horas: true })).eventos).toBe(4);
   });
   it("mostra sempre ao menos uma de cada", () => {
     expect(oQueCabe(400, tem({ atrasadas: 9, hoje: 9 }))).toEqual({ atrasadas: 1, hoje: 1, eventos: 1 });

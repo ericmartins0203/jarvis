@@ -23,4 +23,13 @@ services:
     # A porta continua a do compose.yaml: só em 127.0.0.1.
     build: !reset null
     image: ghcr.io/ericmartins0203/jarvis-app:${JARVIS_TAG:?falta a versão; use o infra/vps/implantar.sh}
+    volumes:
+      # A mesma montagem do compose.yaml, com outro padrão: a VPS só recebe os
+      # dois arquivos do compose, não a pasta vazia do repositório.
+      - type: bind
+        source: ${JARVIS_ATIVIDADE:-/dev/null}
+        target: /atividade
+        read_only: true
+        bind:
+          create_host_path: false
     logging: *log

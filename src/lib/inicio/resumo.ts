@@ -96,8 +96,8 @@ export const ALTURA = {
   evento: 50,
   avisoDaAgenda: 40,
   barra: 39,
-  /** Espaço guardado embaixo da carga para o painel das horas da semana. */
-  reserva: 105,
+  /** O painel das horas da semana, com o vão: título e duas linhas. */
+  horas: 105,
 };
 
 export interface OQueTem {
@@ -109,6 +109,8 @@ export interface OQueTem {
   barras: number;
   notaDaCarga: boolean;
   avisoDaAgenda: boolean;
+  /** Se há o painel das horas da semana. */
+  horas: boolean;
 }
 export interface Cabem {
   atrasadas: number;
@@ -134,9 +136,6 @@ export function oQueCabe(janela: number | null, t: OQueTem): Cabem {
   // Cortou as atrasadas: o "Ver as N" delas também ocupa lugar.
   if (tarefas.atrasadas < t.atrasadas) tarefas = repartir(Math.max(2, Math.floor((coluna - fixo - A.link) / A.linha)));
   const carga = A.painel + t.barras * A.barra + (t.notaDaCarga ? 28 : 0);
-  const sobra = coluna - carga - A.vao - A.painel - (t.avisoDaAgenda ? A.avisoDaAgenda : 0);
-  const comReserva = Math.floor((sobra - A.reserva) / A.evento);
-  // Em janela baixa, a reserva cede lugar a pelo menos três eventos.
-  const eventos = Math.max(comReserva, Math.min(3, Math.floor(sobra / A.evento)));
-  return { ...tarefas, eventos: Math.max(1, Math.min(6, eventos)) };
+  const sobra = coluna - carga - A.vao - A.painel - (t.avisoDaAgenda ? A.avisoDaAgenda : 0) - (t.horas ? A.horas : 0);
+  return { ...tarefas, eventos: Math.max(1, Math.min(6, Math.floor(sobra / A.evento))) };
 }

@@ -91,7 +91,7 @@ cd /opt/jarvis && docker compose ps        # db e app "healthy"
 sudo tailscale serve --bg 3000             # uma vez: a tela em https, só na sua rede
 ```
 
-O `tailscale serve` mostra o endereço, que precisa ser igual ao `JARVIS_URL` do `.env` (mudou o `.env`? `docker compose up -d`). Não use `tailscale funnel`: ele abre para a internet.
+O `tailscale serve` mostra o endereço, que precisa ser igual ao `JARVIS_URL` do `.env`: por outro, o app responde 403 (mudou o `.env`? `docker compose up -d`). Não use `tailscale funnel`: ele abre para a internet.
 
 ## 7. Backup
 
