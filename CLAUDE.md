@@ -25,6 +25,10 @@ App (Next.js 16) do assistente pessoal do Eric. As tarefas moram num Postgres (P
 - Código, UI e commits em português; commits no formato `tipo(escopo): resumo`.
 - Next.js 16 mudou APIs (ex.: `searchParams` é Promise, `connection()` no lugar de `unstable_noStore`, `refresh()` de `next/cache` nas Server Actions). Antes de usar uma API do Next, confira a documentação em `node_modules/next/dist/docs/`.
 
+## Specs
+
+Entrega que não é um ajuste pequeno começa por um spec em `specs/NNN-nome/`. O fluxo, a ordem, o quanto testar e o teto de tokens estão em `specs/README.md`. Sem `status: aprovada`, não há código. O teste que prova um critério leva o `CA-XX` no nome. Se o código precisar de algo diferente, o spec muda antes.
+
 ## Antes de abrir PR
 
 `npm test && npm run typecheck && npm run build`. Para os testes do banco, `DATABASE_URL_TESTE` apontando para um banco descartável.
