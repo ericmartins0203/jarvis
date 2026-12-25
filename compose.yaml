@@ -61,6 +61,19 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       JARVIS_URL: ${JARVIS_URL:-http://localhost:${JARVIS_PORTA:-3000}}
+      JARVIS_ATIVIDADE: /atividade
+    # Quem lê a pasta do registro, que é 0700: precisa ser o dono dela (docs/horas.md).
+    user: "${JARVIS_USUARIO:-node}"
+    volumes:
+      # O registro de atividade, só leitura. Sem JARVIS_ATIVIDADE no .env, monta
+      # o /dev/null: nada é criado no computador, e o app entende "desligado".
+      - type: bind
+        source: ${JARVIS_ATIVIDADE:-/dev/null}
+        target: /atividade
+        read_only: true
+        bind:
+          # Pasta que não existe para o `up` com um erro, em vez de nascer como root.
+          create_host_path: false
     depends_on:
       migrar:
         condition: service_completed_successfully
