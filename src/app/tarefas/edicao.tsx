@@ -3,7 +3,7 @@
 import { createContext, startTransition, useCallback, useContext, useMemo, useOptimistic, useState } from "react";
 import { concluida, movida, paraTarefa, reaberta } from "@/lib/tarefas/regras";
 import type { Tarefa } from "@/lib/tarefas/tipos";
-import { marcarConcluida, moverTarefa } from "./acoes";
+import { marcarConcluida, moverTarefa, type Resposta } from "./acoes";
 import { EditorDeTarefa, type Alvo } from "./editor";
 
 /** O que os componentes de tarefa podem pedir: abrir o editor, concluir e mudar o dia. */
@@ -21,6 +21,9 @@ const Contexto = createContext<Edicao | null>(null);
 export function useEdicao(): Edicao | null {
   return useContext(Contexto);
 }
+
+/** O pedido nem chegou (rede ou servidor fora): vira aviso, não erro de página. */
+const semResposta = (): Resposta => ({ ok: false, mensagem: "O JARVIS não respondeu. Nada foi gravado; tente de novo." });
 
 type Marca = { id: string; feita: boolean } | { id: string; prazo: string; hora?: string };
 
@@ -52,7 +55,7 @@ export function useQuadroEditavel(tarefas: Tarefa[], hoje: string, projetos: str
       startTransition(async () => {
         setAviso(undefined);
         marcar({ id: t.id, feita: !t.feita });
-        const r = await marcarConcluida(t.id, !t.feita);
+        const r = await marcarConcluida(t.id, !t.feita).catch(semResposta);
         if (!r.ok) setAviso(r.mensagem);
       }),
     [marcar],
@@ -64,7 +67,7 @@ export function useQuadroEditavel(tarefas: Tarefa[], hoje: string, projetos: str
       startTransition(async () => {
         setAviso(undefined);
         marcar({ id: t.id, prazo, hora });
-        const r = await moverTarefa(t.id, prazo, hora ?? null);
+        const r = await moverTarefa(t.id, prazo, hora ?? null).catch(semResposta);
         if (!r.ok) setAviso(r.mensagem);
       });
     },

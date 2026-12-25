@@ -167,7 +167,7 @@ export function Quadro({ tarefas: doServidor, hoje, fuso, demo }: Props) {
       {aviso && (
         <p role="alert" className="mt-4 flex items-baseline justify-between gap-4 rounded-[4px] border border-oxido/60 px-3 py-2 text-[0.9375rem] text-oxido">
           {aviso}
-          <button type="button" onClick={limparAviso} className="text-[0.8125rem] text-grafite hover:text-tinta">
+          <button type="button" onClick={limparAviso} className="-my-2 min-h-10 px-2 text-[0.8125rem] text-grafite hover:text-tinta">
             Fechar
           </button>
         </p>

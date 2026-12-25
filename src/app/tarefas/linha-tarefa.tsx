@@ -22,7 +22,7 @@ export function LinhaTarefa({ t, hoje, semPrazo, semProjeto, compacta, aoEscolhe
   const edicao = useEdicao();
   const grupo = t.feita ? undefined : grupoDe(t, hoje);
   const atrasada = grupo === "atrasadas";
-  const classeTexto = t.feita ? "text-grafite line-through decoration-1" : "leading-snug text-pretty";
+  const classeTexto = `wrap-anywhere ${t.feita ? "text-grafite line-through decoration-1" : "leading-snug text-pretty"}`;
 
   return (
     <li className={compacta ? "flex gap-2 py-2 text-[0.875rem]" : "flex gap-3 py-2.5"}>
@@ -45,7 +45,7 @@ export function LinhaTarefa({ t, hoje, semPrazo, semProjeto, compacta, aoEscolhe
           <button
             type="button"
             onClick={() => edicao.editar(t)}
-            className={`relative block w-full text-left ${aoEscolherProjeto ? "" : "before:absolute before:inset-x-0 before:-inset-y-2"} hover:underline hover:decoration-linha hover:underline-offset-[3px] ${classeTexto}`}
+            className={`relative block w-full text-left ${aoEscolherProjeto ? "" : "before:absolute before:inset-x-0 before:-inset-y-2.5"} hover:underline hover:decoration-linha hover:underline-offset-[3px] ${classeTexto}`}
           >
             {t.texto}
           </button>
