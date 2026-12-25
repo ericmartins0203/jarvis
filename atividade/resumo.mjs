@@ -2,19 +2,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { calcularTempos, DIA, FUSO, lerEventos, noFuso } from "./calculo.mjs";
 import { arquivoConfig, lerConfig, pastaDados } from "./comum.mjs";
-
-const TETO = 15 * 60_000;
-const DIA = 24 * 60 * 60_000;
-const FUSO = "America/Sao_Paulo";
-const relogio = new Intl.DateTimeFormat("sv-SE", { timeZone: FUSO, dateStyle: "short", timeStyle: "medium" });
-
-/** O dia em São Paulo e quanto falta para a meia-noite de lá. */
-function noFuso(instante) {
-  const [dia, hora] = relogio.format(instante).split(" ");
-  const [h, m, s] = hora.split(":").map(Number);
-  return { dia, ateMeiaNoite: DIA - ((h * 60 + m) * 60 + s) * 1000 - (instante % 1000) };
-}
 
 function lerDias() {
   try {
@@ -41,58 +30,11 @@ try {
   if (erro.code !== "ENOENT") throw erro;
 }
 
-const eventos = [];
-let ilegiveis = 0;
-for (const nome of arquivos) {
-  for (const texto of readFileSync(join(pastaDados(), nome), "utf8").split("\n")) {
-    if (!texto) continue;
-    try {
-      const { em, evento, sessao, projeto } = JSON.parse(texto);
-      const instante = Date.parse(em);
-      if (Number.isNaN(instante) || [evento, sessao, projeto].some((x) => typeof x !== "string")) throw new Error("linha incompleta");
-      eventos.push({ instante, evento, sessao, projeto });
-    } catch {
-      ilegiveis++;
-    }
-  }
-}
-
-const tempos = new Map(); // dia -> projeto -> ms
-function somar(dia, projeto, ms) {
-  if (dia < primeiroDia) return;
-  if (!tempos.has(dia)) tempos.set(dia, new Map());
-  const doDia = tempos.get(dia);
-  doDia.set(projeto, (doDia.get(projeto) ?? 0) + ms);
-}
-function contar(projeto, inicio, fim) {
-  const { dia, ateMeiaNoite } = noFuso(inicio);
-  somar(dia, projeto, Math.min(fim - inicio, ateMeiaNoite));
-  if (fim - inicio > ateMeiaNoite) somar(noFuso(fim).dia, projeto, fim - inicio - ateMeiaNoite);
-}
-
-const encerradas = new Set();
-const projetos = new Map(); // projeto -> { abertas: sessão -> último evento, inicio, limite }
-eventos.sort((a, b) => a.instante - b.instante);
-for (const { instante, evento, sessao, projeto } of eventos) {
-  if (evento === "SessionStart") encerradas.delete(sessao);
-  // Os hooks em segundo plano podem gravar depois do fim: isso não reabre a sessão.
-  if (encerradas.has(sessao)) continue;
-
-  if (!projetos.has(projeto)) projetos.set(projeto, { abertas: new Map(), inicio: instante, limite: instante });
-  const atual = projetos.get(projeto);
-  contar(projeto, atual.inicio, Math.min(instante, atual.limite));
-  somar(noFuso(instante).dia, projeto, 0); // o projeto aparece no dia mesmo com um evento só
-
-  if (evento === "SessionEnd") {
-    encerradas.add(sessao);
-    atual.abertas.delete(sessao);
-  } else {
-    atual.abertas.set(sessao, instante);
-  }
-  // O tempo corre até 15 min depois do último evento de uma sessão ainda aberta.
-  atual.inicio = instante;
-  atual.limite = Math.max(instante, ...[...atual.abertas.values()].map((ultimo) => ultimo + TETO));
-}
+const lidos = arquivos.map((nome) => lerEventos(readFileSync(join(pastaDados(), nome), "utf8")));
+const ilegiveis = lidos.reduce((soma, l) => soma + l.ilegiveis, 0);
+const tempos = [...calcularTempos(lidos.flatMap((l) => l.eventos))]
+  .filter(([dia]) => dia >= primeiroDia)
+  .sort(([a], [b]) => a.localeCompare(b));
 
 const formatar = (ms) => {
   const minutos = Math.round(ms / 60_000);
@@ -100,8 +42,8 @@ const formatar = (ms) => {
 };
 
 console.log(`Tempo estimado por projeto, de ${primeiroDia} a ${diaISO(hoje)} (${FUSO})\n`);
-if (tempos.size === 0) console.log("Nenhuma atividade registrada no período.");
-for (const [dia, doDia] of [...tempos].sort(([a], [b]) => a.localeCompare(b))) {
+if (tempos.length === 0) console.log("Nenhuma atividade registrada no período.");
+for (const [dia, doDia] of tempos) {
   console.log(dia);
   for (const [projeto, ms] of [...doDia].sort(([, a], [, b]) => b - a)) {
     console.log(`  ${formatar(ms).padStart(6)}  ${projeto}`);

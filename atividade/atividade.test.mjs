@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { calcularTempos, dividirPorDia, noFuso } from "./calculo.mjs";
 
 const script = (nome) => fileURLToPath(new URL(`./${nome}.mjs`, import.meta.url));
 let casa, env, dados, settings;
@@ -493,5 +494,37 @@ describe("resumo", () => {
     expect(resumo(...TUDO)).toContain("puladas: 2");
     for (const dias of ["0", "-1", "abc", "1.5"]) expect(rodar("resumo", `--dias=${dias}`).status).toBe(1);
     expect(rodar("resumo", "--outra").status).toBe(1);
+  });
+});
+
+describe("cálculo (o mesmo do app)", () => {
+  const e = (em, projeto = "jarvis", evento = "Stop", sessao = "a") => ({ instante: Date.parse(em), evento, sessao, projeto });
+  const emMinutos = (tempos) => [...tempos].map(([dia, p]) => [dia, Object.fromEntries([...p].map(([nome, ms]) => [nome, ms / 60_000]))]);
+
+  it("com `agora`, conta o fim em aberto até lá ou até 15 min, dividindo na meia-noite", () => {
+    const eventos = [e("2026-04-01T02:50:00Z")]; // 23h50 em São Paulo
+    const contar = (agora) => emMinutos(calcularTempos(eventos, { agora: Date.parse(agora) }));
+    expect(emMinutos(calcularTempos(eventos))).toEqual([["2026-03-31", { jarvis: 0 }]]);
+    expect(contar("2026-04-01T02:54:00Z")).toEqual([["2026-03-31", { jarvis: 4 }]]);
+    expect(contar("2026-04-09T00:00:00Z")).toEqual([["2026-03-31", { jarvis: 10 }], ["2026-04-01", { jarvis: 5 }]]);
+    eventos.push(e("2026-04-01T02:52:00Z", "jarvis", "SessionEnd"));
+    expect(contar("2026-04-09T00:00:00Z")).toEqual([["2026-03-31", { jarvis: 2 }]]);
+  });
+
+  it("acerta o dia no quarto de hora, em fusos quebrados e no horário de verão", () => {
+    for (const [fuso, em, dia, minutos] of [
+      ["America/Sao_Paulo", "2026-04-01T02:59:59.500Z", "2026-03-31", 0.5 / 60],
+      ["America/Sao_Paulo", "2026-04-01T03:00:00Z", "2026-04-01", 1440],
+      ["Asia/Kathmandu", "2026-04-01T18:14:00Z", "2026-04-01", 1],
+      ["Asia/Kathmandu", "2026-04-01T18:15:00Z", "2026-04-02", 1440],
+      ["America/New_York", "2026-03-08T07:00:00Z", "2026-03-08", 1260],
+    ]) {
+      const r = noFuso(Date.parse(em), fuso);
+      expect(r.dia).toBe(dia);
+      expect(r.ateMeiaNoite / 60_000).toBeCloseTo(minutos, 6);
+    }
+    expect(dividirPorDia(Date.parse("2026-04-01T02:00:00Z"), Date.parse("2026-04-02T04:00:00Z")).map((x) => [x.dia, x.ms / 3_600_000])).toEqual([
+      ["2026-03-31", 1], ["2026-04-01", 24], ["2026-04-02", 1],
+    ]);
   });
 });
