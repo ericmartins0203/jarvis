@@ -74,7 +74,7 @@ systemctl enable --now unattended-upgrades >/dev/null
 
 # ---------------------------------------------------------------------------
 passo "4/7 Swap"
-if swapon --show --noheadings | grep -q .; then
+if [[ -n "$(swapon --show --noheadings)" ]]; then
   echo "Já existe swap: $(swapon --show --noheadings | awk '{print $1, $3}')"
 else
   fallocate -l 2G /swapfile
