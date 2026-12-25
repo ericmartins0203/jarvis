@@ -26,6 +26,8 @@ Assistente pessoal que roda no meu notebook (e, depois, numa VPS), ao lado do me
 
 `GET /api/tarefas` devolve o mesmo em JSON.
 
+**Registro de atividade** (opcional): um hook do Claude Code anota, só no notebook, quando houve trabalho em cada projeto. Veja [docs/atividade.md](docs/atividade.md).
+
 **Claude** (opcional): um servidor MCP local deixa o Claude ler e escrever as tarefas, sem poder apagar. Passo a passo em [docs/mcp.md](docs/mcp.md).
 
 O `npm run importar` traz as tarefas do `tarefas.md` do vault para o banco (veja [docs/local.md](docs/local.md#importar-o-tarefasmd)).
