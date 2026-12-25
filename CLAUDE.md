@@ -8,6 +8,8 @@ App (Next.js 16) do assistente pessoal do Eric. As tarefas moram num Postgres (P
 - **Tarefas são estado, não conhecimento:** ficam no banco, não no vault. O vault continua só leitura para o app; o `npm run importar` só lê o `tarefas.md`.
 - **Toda gravação passa pelo `Repositorio`** (`src/lib/tarefas/repositorio.ts`), que grava a tarefa e a linha de `mudancas` na mesma transação. As regras (validar, adiar, concluir) são funções puras em `regras.ts`; banco e demo usam as mesmas.
 - **Server Actions validam de novo no servidor** (`src/app/tarefas/acoes.ts`). Nada do navegador é confiável.
+- **MCP** (`src/mcp/`, guia em `docs/mcp.md`): `criarServidor` não conhece o transporte. O stdout do processo é só do protocolo; log em stderr, sem texto de tarefa, argumento nem mensagem do banco. Coluna ou tabela nova que o MCP use precisa de permissão em `infra/banco/usuario-mcp.sql`; ele não apaga nem lê `mudancas`.
+- **Versão:** quem altera a partir de algo que leu passa a `versao` lida; o repositório confere dentro da trava e devolve `TarefaMudou`.
 - **Datas** são strings `AAAA-MM-DD` e horas `HH:MM`; "hoje" sai de `hoje()`/`hojeNoFuso()` (America/Sao_Paulo). Não use `new Date()` para comparar dias. No banco, `date` e `time` sem fuso; as conversões estão em `repositorio-banco.ts` (`paraDate`, `paraTime`) e usam só a parte UTC.
 - **Migrações:** edite `prisma/schema.prisma` e gere com `npx prisma migrate dev`. Regras que o Prisma não descreve (CHECK) vão escritas à mão no SQL da migração. O CI confere se as migrações batem com o schema.
 - **Google Agenda é só leitura** (`src/lib/agenda/`): nenhum escopo de escrita, nenhum evento no banco. O refresh token vai cifrado (`cifra.ts`). `carregarAgenda` nunca lança: falha do Google vira um `estado`, e as tarefas seguem normais. No log, só `registrar()`: nada de token, URL ou título.
@@ -16,6 +18,7 @@ App (Next.js 16) do assistente pessoal do Eric. As tarefas moram num Postgres (P
 - **Rotas que devolvem a agenda** conferem o Host com `hostPermitido`.
 - **Formato do tarefas.md:** o da skill `tarefas` do vault (inline fields do Dataview). Se mudar lá, atualize `src/lib/tarefas/parser.ts` e os testes.
 - **VPS:** `compose.vps.yaml` por cima do `compose.yaml`; o deploy (`deploy.yml`) é só manual e quem age na VPS é o `infra/vps/implantar.sh`. O log do Actions é público: nunca imprima ali log do app, endereço ou dado do banco. A migração não volta sozinha: prefira as que o app anterior ainda aguenta. Mudou script de `infra/vps/`? Rode o `shellcheck`; o CI prova backup e restauração com `testar-backup.sh`.
+- **Hook de atividade** (`atividade/`): Node puro, sem dependência, sempre em silêncio e com saída 0; nunca o texto do pedido; ramo e nome de arquivo só nos projetos próprios (`docs/atividade.md`).
 - Código, UI e commits em português; commits no formato `tipo(escopo): resumo`.
 - Next.js 16 mudou APIs (ex.: `searchParams` é Promise, `connection()` no lugar de `unstable_noStore`, `refresh()` de `next/cache` nas Server Actions). Antes de usar uma API do Next, confira a documentação em `node_modules/next/dist/docs/`.
 

@@ -59,7 +59,7 @@ npm run importar -- --gravar
 
 Ele lê o `SECOND_BRAIN_PATH` e a `DATABASE_URL` do `.env`. Pode rodar mais de uma vez: as linhas que já foram importadas são puladas. Uma linha que mudou no arquivo (outro texto, dia, projeto ou status) conta como nova.
 
-**Antes de importar de verdade:** até o servidor MCP da Etapa 2, o briefing das 6h39 e a skill `tarefas` do Claude continuam lendo o `tarefas.md` e não veem o banco. Importar é a "virada" das tarefas para a tela. Depois dela, anote e conclua pela tela, e o briefing fica desatualizado até o MCP.
+**Antes de importar de verdade:** o briefing das 6h39 e a skill `tarefas` do Claude continuam lendo o `tarefas.md` e não veem o banco (o Claude só o usa quando você diz "no JARVIS"; veja [mcp.md](mcp.md)). Importar é a "virada" das tarefas para a tela. Depois dela, anote e conclua pela tela, e o briefing fica desatualizado até a VPS.
 
 ## Desenvolver
 

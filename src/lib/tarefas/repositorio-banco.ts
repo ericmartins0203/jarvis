@@ -4,9 +4,9 @@
 import type { Banco } from "@/lib/banco";
 import { somarDias } from "./datas";
 import type { ParaImportar } from "./importacao";
-import { aplicar, concluida, movida, paraTarefa, reaberta, type Estado } from "./regras";
-import { DIAS_DE_CONCLUIDAS, TarefaNaoEncontrada, type Repositorio } from "./repositorio";
-import type { DadosTarefa, Tarefa } from "./tipos";
+import { alterada, aplicar, concluida, movida, paraTarefa, reaberta, type Estado } from "./regras";
+import { conferirVersao, DIAS_DE_CONCLUIDAS, TarefaNaoEncontrada, type Repositorio } from "./repositorio";
+import type { Alteracao, DadosTarefa, Tarefa } from "./tipos";
 
 type Linha = NonNullable<Awaited<ReturnType<Banco["tarefa"]["findUnique"]>>>;
 type Transacao = Parameters<Parameters<Banco["$transaction"]>[0]>[0];
@@ -46,7 +46,7 @@ export function deLinha(l: Linha): Tarefa {
     feito: dia(l.feitaEm),
   };
   const extras = (l.extras && typeof l.extras === "object" ? l.extras : {}) as Record<string, string>;
-  return paraTarefa(l.id, l.criadaEm.getTime(), estado, extras);
+  return { ...paraTarefa(l.id, l.criadaEm.getTime(), estado, extras), versao: l.atualizadaEm.toISOString() };
 }
 
 export function paraColunas(e: Estado) {
@@ -70,7 +70,7 @@ function retrato(t: Tarefa) {
 }
 
 export class RepositorioNoBanco implements Repositorio {
-  /** `origem` vai para o histórico: "tela", "importador" e, depois, "mcp". */
+  /** `origem` vai para o histórico: "tela", "importador" ou "mcp". */
   constructor(
     private readonly db: Banco,
     private readonly origem = "tela",
@@ -91,7 +91,8 @@ export class RepositorioNoBanco implements Repositorio {
   }
 
   private async registrar(tx: Transacao, tarefaId: string, acao: Acao, antes?: Tarefa, depois?: Tarefa) {
-    await tx.mudanca.create({
+    // createMany não lê a linha de volta: o usuário do MCP só pode inserir aqui.
+    await tx.mudanca.createMany({
       data: {
         tarefaId,
         acao,
@@ -111,34 +112,47 @@ export class RepositorioNoBanco implements Repositorio {
     });
   }
 
-  /** Lê com trava de linha, calcula o novo estado e grava, tudo na mesma transação. */
-  private async mudar(id: string, acao: Acao, calcular: (antes: Tarefa) => Estado): Promise<Tarefa> {
+  /** Lê uma tarefa e a trava até o fim da transação. */
+  private async travar(tx: Transacao, id: string): Promise<Linha> {
     if (!UUID.test(id)) throw new TarefaNaoEncontrada(id);
+    const travada = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM tarefas WHERE id = ${id}::uuid FOR UPDATE`;
+    if (travada.length === 0) throw new TarefaNaoEncontrada(id);
+    return (await tx.tarefa.findUniqueOrThrow({ where: { id } })) as Linha;
+  }
+
+  /** Lê com trava de linha, confere a versão, calcula o novo estado e grava, tudo na mesma transação. */
+  private async mudar(id: string, acao: Acao, versao: string | undefined, calcular: (antes: Tarefa) => Estado): Promise<Tarefa> {
     return this.db.$transaction(async (tx) => {
-      const travada = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM tarefas WHERE id = ${id}::uuid FOR UPDATE`;
-      if (travada.length === 0) throw new TarefaNaoEncontrada(id);
-      const antes = deLinha((await tx.tarefa.findUniqueOrThrow({ where: { id } })) as Linha);
-      const linha = await tx.tarefa.update({ where: { id }, data: paraColunas(calcular(antes)) });
+      const lida = await this.travar(tx, id);
+      const antes = deLinha(lida);
+      conferirVersao(antes, versao);
+      // Sempre maior que a anterior: duas gravações no mesmo milissegundo não repetem a versão.
+      const atualizadaEm = new Date(Math.max(Date.now(), lida.atualizadaEm.getTime() + 1));
+      const linha = await tx.tarefa.update({ where: { id }, data: { ...paraColunas(calcular(antes)), atualizadaEm } });
       const depois = deLinha(linha);
       await this.registrar(tx, id, acao, antes, depois);
       return depois;
     });
   }
 
-  editar(id: string, dados: DadosTarefa, hoje: string) {
-    return this.mudar(id, "editar", (antes) => aplicar(antes, dados, hoje));
+  editar(id: string, dados: DadosTarefa, hoje: string, versao?: string) {
+    return this.mudar(id, "editar", versao, (antes) => aplicar(antes, dados, hoje));
   }
 
-  concluir(id: string, hoje: string) {
-    return this.mudar(id, "concluir", (antes) => concluida(antes, hoje));
+  alterar(id: string, alteracao: Alteracao, hoje: string, versao?: string) {
+    return this.mudar(id, "editar", versao, (antes) => alterada(antes, alteracao, hoje));
   }
 
-  reabrir(id: string, hoje: string) {
-    return this.mudar(id, "reabrir", (antes) => reaberta(antes, hoje));
+  concluir(id: string, hoje: string, versao?: string) {
+    return this.mudar(id, "concluir", versao, (antes) => concluida(antes, hoje));
   }
 
-  mover(id: string, prazo: string | undefined, hora: string | undefined, hoje: string) {
-    return this.mudar(id, "editar", (antes) => movida(antes, prazo, hora, hoje));
+  reabrir(id: string, hoje: string, versao?: string) {
+    return this.mudar(id, "reabrir", versao, (antes) => reaberta(antes, hoje));
+  }
+
+  mover(id: string, prazo: string | undefined, hora: string | null | undefined, hoje: string, versao?: string) {
+    return this.mudar(id, "editar", versao, (antes) => movida(antes, prazo, hora, hoje));
   }
 
   /** Chaves de origem que já estão no banco (para o importador pular). */
@@ -168,13 +182,12 @@ export class RepositorioNoBanco implements Repositorio {
     });
   }
 
-  async apagar(id: string): Promise<void> {
-    if (!UUID.test(id)) throw new TarefaNaoEncontrada(id);
+  async apagar(id: string, versao?: string): Promise<void> {
     await this.db.$transaction(async (tx) => {
-      const linha = await tx.tarefa.findUnique({ where: { id } });
-      if (!linha) throw new TarefaNaoEncontrada(id);
+      const antes = deLinha(await this.travar(tx, id));
+      conferirVersao(antes, versao);
       await tx.tarefa.delete({ where: { id } });
-      await this.registrar(tx, id, "apagar", deLinha(linha), undefined);
+      await this.registrar(tx, id, "apagar", antes, undefined);
     });
   }
 }
