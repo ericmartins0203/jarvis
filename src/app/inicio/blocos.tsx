@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { Evento, RespostaAgenda } from "@/lib/agenda/tipos";
+import type { ResumoDeHoras } from "@/lib/horas/visao";
 import { agendaTemDados, proximosEventos, type Cabem, type ProximoDia, type ResumoDoDia } from "@/lib/inicio/resumo";
 import { dataCurta, dataPorExtenso, diasEntre, minutosDaHora, nomeCurtoDoDia, prazoRelativo } from "@/lib/tarefas/datas";
 import { formatarMinutos } from "@/lib/tarefas/parser";
@@ -198,6 +199,39 @@ export function BlocoDeCarga({ resumo }: { resumo: ResumoDoDia }) {
         ))}
       </dl>
       {faltam.length > 0 && <p className="mt-2 text-[0.8125rem] text-grafite">Sem estimativa: {faltam.join(" e ")}.</p>}
+    </Painel>
+  );
+}
+
+/** As horas confirmadas da semana. Sempre duas linhas: a altura está em ALTURA.horas (resumo.ts). */
+export function BlocoDeHoras({ horas, agora }: { horas: ResumoDeHoras; agora: { dia: string; min: number } | null }) {
+  const { total, projetos, esperando, semanaEsperando, cronometro, registroFalhou } = horas;
+  const porProjeto = projetos.map((p) => `${p.projeto} ${formatarMinutos(p.minutos)}`).join(" · ");
+  const correndo = cronometro && agora && Math.max(0, Math.floor((Date.now() - Date.parse(cronometro.inicio)) / 60_000));
+  const esperam = cronometro ? (esperando === 1 ? "1 espera" : `${esperando} esperam`) : plural(esperando, "sugestão espera", "sugestões esperam");
+  return (
+    <Painel id="horas" titulo="Horas da semana" detalhe={total ? formatarMinutos(total) : "0h"}>
+      <p title={porProjeto} className="mt-1 truncate text-[0.9375rem] text-grafite lg:mt-0 lg:text-[0.875rem] lg:leading-[1.375rem]">
+        {porProjeto || "Nada confirmado ainda."}
+      </p>
+      <p className="flex min-w-0 items-center justify-between gap-3 text-[0.9375rem] lg:h-[1.375rem] lg:text-[0.875rem]">
+        {cronometro && (
+          <span className="flex min-w-0 items-center gap-2">
+            <span aria-hidden className="size-2 shrink-0 rounded-full bg-robo" />
+            <span className="truncate" title={cronometro.projeto}>
+              <span className="sr-only">Cronômetro correndo: </span>
+              {cronometro.projeto}
+            </span>
+            {correndo !== null && <strong className="tabular-nums">{formatarMinutos(correndo)}</strong>}
+          </span>
+        )}
+        <Link
+          href={esperando && semanaEsperando ? `/horas?semana=${semanaEsperando}` : "/horas"}
+          className="inline-flex min-h-10 shrink-0 items-center text-grafite underline underline-offset-[3px] hover:text-tinta lg:min-h-0"
+        >
+          {esperando ? esperam : registroFalhou ? "O registro não abriu" : "Ver as horas"}
+        </Link>
+      </p>
     </Painel>
   );
 }

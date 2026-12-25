@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAgenda } from "@/components/usar-agenda";
 import { useAgora } from "@/components/usar-agora";
+import type { ResumoDeHoras } from "@/lib/horas/visao";
 import { angulo, marcasDoDia } from "@/lib/inicio/anel";
 import { agendaTemDados, oQueCabe, proximosDias, resumirDia, type ResumoDoDia } from "@/lib/inicio/resumo";
 import { dataPorExtenso, somarDias } from "@/lib/tarefas/datas";
@@ -13,7 +14,7 @@ import { nomesDeProjetos, SEM_PROJETO } from "@/lib/tarefas/visao";
 import { ProvedorDeEdicao, useQuadroEditavel, type Edicao } from "../tarefas/edicao";
 import { useAtalhoNova } from "../tarefas/usar-atalho-nova";
 import { AnelDoDia, LegendaDoAnel } from "./anel";
-import { BlocoDeCarga, BlocoDeDias, BlocoDeEventos, BlocoDeTarefas } from "./blocos";
+import { BlocoDeCarga, BlocoDeDias, BlocoDeEventos, BlocoDeHoras, BlocoDeTarefas } from "./blocos";
 import { LinhaDeEstado } from "./estado";
 import { Ligacoes, Moldura, Placa } from "./moldura";
 import { Robo } from "./robo";
@@ -26,6 +27,8 @@ interface Props {
   /** Quando o servidor leu as tarefas (ISO). */
   lidoEm: string;
   demo: boolean;
+  /** null = sem registro e sem horas: o painel não aparece. */
+  horas: ResumoDeHoras | null;
 }
 
 function frase({ atrasadas, hoje, feitasHoje }: ResumoDoDia) {
@@ -35,7 +38,7 @@ function frase({ atrasadas, hoje, feitasHoje }: ResumoDoDia) {
 }
 
 /** A página inicial: o dia de relance, com o que o JARVIS sabe de verdade. */
-export function PainelDoDia({ tarefas: doServidor, hoje, fuso, lidoEm, demo }: Props) {
+export function PainelDoDia({ tarefas: doServidor, hoje, fuso, lidoEm, demo, horas }: Props) {
   const router = useRouter();
   const agora = useAgora(fuso);
   const projetos = useMemo(() => nomesDeProjetos(doServidor).filter((p) => p !== SEM_PROJETO), [doServidor]);
@@ -56,6 +59,7 @@ export function PainelDoDia({ tarefas: doServidor, hoje, fuso, lidoEm, demo }: P
     barras: 1 + Number(resumo.agendaMin !== null) + Number(resumo.atrasadas.length > 0),
     notaDaCarga: resumo.hojeSemEstimativa + resumo.atrasadasSemEstimativa > 0,
     avisoDaAgenda: agendaTemDados(agenda) && (agenda.desatualizada || agenda.incompleta),
+    horas: horas !== null,
   });
   const abrirTarefa = (id: string) => {
     const t = tarefas.find((x) => x.id === id);
@@ -100,16 +104,17 @@ export function PainelDoDia({ tarefas: doServidor, hoje, fuso, lidoEm, demo }: P
       <div className="tema-escuro hud text-tinta">
         <main className={`grade-inicio ${semRobo ? "sem-robo" : ""}`}>
           <Moldura />
-          <Ligacoes chave={`${alerta} ${agenda?.estado}`} agora={minuto === null ? null : angulo(minuto)} />
+          <Ligacoes chave={`${alerta} ${agenda?.estado} ${horas !== null}`} agora={minuto === null ? null : angulo(minuto)} />
           <header className="flex min-w-0 items-center justify-between gap-x-3 [grid-area:topo]">
             <p className="placa">
               <Placa />
               JARVIS
             </p>
             <div className="ml-auto flex items-center gap-0.5 text-[0.9375rem] sm:gap-1">
-              {demo && <span className="mr-1 border max-[22rem]:hidden border-grafite/50 px-1.5 py-0.5 text-[0.75rem] whitespace-nowrap text-grafite sm:px-2">demo</span>}
+              {demo && <span className="mr-1 border max-[28rem]:hidden border-grafite/50 px-1.5 py-0.5 text-[0.75rem] whitespace-nowrap text-grafite sm:px-2">demo</span>}
               <nav aria-label="Páginas" className="flex">
                 <Link href="/tarefas" className="inline-flex min-h-10 items-center px-2 text-grafite hover:text-tinta sm:px-2.5">Tarefas</Link>
+                <Link href="/horas" className="inline-flex min-h-10 items-center px-2 text-grafite hover:text-tinta sm:px-2.5">Horas</Link>
                 <Link href="/agenda" className="hidden min-h-10 items-center px-2.5 text-grafite hover:text-tinta sm:inline-flex">Agenda</Link>
               </nav>
               <button
@@ -118,7 +123,7 @@ export function PainelDoDia({ tarefas: doServidor, hoje, fuso, lidoEm, demo }: P
                 title="Nova tarefa (atalho: n)"
                 className="botao-hud min-h-10 px-3 font-semibold whitespace-nowrap sm:px-4"
               >
-                Nova tarefa
+                Nova<span className="max-[24rem]:sr-only"> tarefa</span>
               </button>
             </div>
           </header>
@@ -155,6 +160,7 @@ export function PainelDoDia({ tarefas: doServidor, hoje, fuso, lidoEm, demo }: P
           <div className="moldura-lado flex min-w-0 flex-col gap-3 [grid-area:lado]">
             <BlocoDeEventos agenda={agenda} agora={agora} hoje={hoje} limite={cabem.eventos} />
             <BlocoDeCarga resumo={resumo} />
+            {horas && <BlocoDeHoras horas={horas} agora={agora} />}
           </div>
           <div className="min-w-0 [grid-area:dias]">
             <BlocoDeDias dias={dias} />
