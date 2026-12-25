@@ -85,7 +85,7 @@ Para olhar o banco: `docker compose exec db psql -U jarvis -d jarvis`.
 | Desligar | `docker compose down` (os dados ficam) |
 | Ver a demo, sem banco | `JARVIS_DEMO=1 docker compose up -d` ou `npm run demo` |
 
-**Cuidado:** `docker compose down -v` apaga o volume do banco, com todas as tarefas. O backup automático chega com a VPS (Etapa 2). Até lá, para guardar uma cópia:
+**Cuidado:** `docker compose down -v` apaga o volume do banco, com todas as tarefas. O backup automático é só da VPS ([docs/deploy.md](deploy.md)). No notebook, para guardar uma cópia:
 
 ```bash
 docker compose exec -T db pg_dump -U jarvis -d jarvis > backup-jarvis.sql

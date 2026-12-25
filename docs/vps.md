@@ -66,6 +66,6 @@ Host jarvis
 - **O WSL não alcança o endereço `100.x.y.z`:** o Tailscale está no Windows e o WSL às vezes não enxerga a rede dele. Ligue o modo de rede espelhado do WSL (`networkingMode=mirrored` na seção `[wsl2]` do `%UserProfile%\.wslconfig`, depois `wsl --shutdown`) ou instale o Tailscale também dentro do WSL.
 - **Perdeu o acesso de vez:** o painel da Hostinger tem console e modo de recuperação. Localize essas opções antes de precisar.
 
-## O que vem depois (Etapa 2)
+## O que vem depois
 
-Docker Compose com o app e o Postgres, o Caddy na frente do endpoint do MCP (o único com as portas 80 e 443 abertas) e o backup diário do banco para fora da VPS.
+O app, o banco e o backup diário: [docs/deploy.md](deploy.md). O Caddy, na frente do endpoint do MCP (o único com as portas 80 e 443 abertas), vem com o MCP na VPS.

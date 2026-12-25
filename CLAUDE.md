@@ -15,6 +15,7 @@ App (Next.js 16) do assistente pessoal do Eric. As tarefas moram num Postgres (P
 - **O robô** (`src/lib/robo/`): `cena.ts` é o único arquivo que importa three e só entra por `import()`. Para trocar a figura, escreva outra `FonteDePontos`; não mexa na cena.
 - **Rotas que devolvem a agenda** conferem o Host com `hostPermitido`.
 - **Formato do tarefas.md:** o da skill `tarefas` do vault (inline fields do Dataview). Se mudar lá, atualize `src/lib/tarefas/parser.ts` e os testes.
+- **VPS:** `compose.vps.yaml` por cima do `compose.yaml`; o deploy (`deploy.yml`) é só manual e quem age na VPS é o `infra/vps/implantar.sh`. O log do Actions é público: nunca imprima ali log do app, endereço ou dado do banco. A migração não volta sozinha: prefira as que o app anterior ainda aguenta. Mudou script de `infra/vps/`? Rode o `shellcheck`; o CI prova backup e restauração com `testar-backup.sh`.
 - Código, UI e commits em português; commits no formato `tipo(escopo): resumo`.
 - Next.js 16 mudou APIs (ex.: `searchParams` é Promise, `connection()` no lugar de `unstable_noStore`, `refresh()` de `next/cache` nas Server Actions). Antes de usar uma API do Next, confira a documentação em `node_modules/next/dist/docs/`.
 
