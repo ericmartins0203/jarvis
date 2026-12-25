@@ -26,6 +26,7 @@ backups() { restic snapshots --json | jq length; }
 restic init --quiet
 sql "TRUNCATE tarefas"
 sql "INSERT INTO tarefas (id, texto, atualizada_em) VALUES (gen_random_uuid(), 'Tarefa fictícia do backup', now())"
+sql "TRUNCATE horas; INSERT INTO horas (id, data, projeto, minutos, origem, atualizada_em) VALUES (gen_random_uuid(), '2026-12-24', 'projeto-ficticio', 45, 'sugestao', now())"
 # Como o usuário do MCP: o dump leva as permissões dele, mas não o usuário.
 sql "DO \$\$ BEGIN CREATE ROLE jarvis_mcp NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END \$\$"
 sql "GRANT USAGE ON SCHEMA public TO jarvis_mcp; GRANT SELECT, INSERT ON tarefas TO jarvis_mcp"
@@ -72,6 +73,9 @@ echo RESTAURAR | "$AQUI/restaurar.sh" --de-verdade
 guardado="$(sql "SELECT datname FROM pg_database WHERE datname LIKE 'jarvis_antes_%' ORDER BY 1 DESC LIMIT 1" postgres)"
 [[ "$(sql "SELECT texto FROM tarefas" "$guardado")" == "Mudou depois do backup" ]] || errado "o banco anterior não foi guardado"
 [[ "$(sql "SELECT has_table_privilege('jarvis_mcp', 'tarefas', 'INSERT')")" == t ]] || errado "as permissões do MCP não voltaram"
+[[ "$(sql "SELECT projeto || ' ' || minutos FROM horas")" == "projeto-ficticio 45" ]] || errado "as horas não voltaram"
+sql "INSERT INTO horas SELECT gen_random_uuid(), data, projeto, minutos, origem, nota, now(), now() FROM horas ON CONFLICT DO NOTHING"
+[[ "$(sql "SELECT count(*) FROM horas")" == 1 ]] || errado "a restrição de uma sugestão por dia e projeto não voltou"
 certo "restauração de verdade, com o banco anterior guardado e as permissões do MCP"
 
 # Um backup vazio, com o banco cheio, não pode passar no teste.

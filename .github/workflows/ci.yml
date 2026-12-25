@@ -83,6 +83,40 @@ jobs:
             echo "O container do app conseguiu escrever em /app."
             exit 1
           fi
+      - name: Sem o registro de atividade, as horas abrem sem sugestões
+        run: |
+          test "$(curl -s -o /tmp/horas.html -w '%{http_code}' http://127.0.0.1:3000/horas)" = 200
+          grep -q 'o registro de atividade não está ligado ao app' /tmp/horas.html
+          ! grep -q 'Horas da semana' /tmp/inicio.html
+      - name: Com o registro montado, só leitura, a sugestão aparece
+        run: |
+          export JARVIS_ATIVIDADE="$HOME/atividade-ficticia"
+          ontem=$(TZ=America/Sao_Paulo date -d yesterday +%F)
+          mkdir -m 700 "$JARVIS_ATIVIDADE"
+          for e in 15:00,SessionStart 15:12,SessionEnd; do
+            printf '{"v":1,"em":"%sT%s:00.000Z","evento":"%s","sessao":"a","projeto":"projeto-ficticio"}\n' "$ontem" "${e%,*}" "${e#*,}"
+          done > "$JARVIS_ATIVIDADE/${ontem:0:7}.jsonl"
+          chmod 600 "$JARVIS_ATIVIDADE"/*
+          abrir() { curl -fsS "http://127.0.0.1:3000/horas?semana=$ontem"; }
+
+          # O usuário do CI não é o uid 1000: a pasta 0700 não abre, e a tela diz.
+          test "$(id -u)" != 1000
+          docker compose up -d --no-deps --wait app
+          abrir | grep -q 'o app não tem permissão para ler a pasta do registro'
+
+          export JARVIS_USUARIO="$(id -u):$(id -g)"
+          docker compose up -d --no-deps --wait app
+          abrir | grep -q 'Confirmar projeto-ficticio'
+          curl -fsS http://127.0.0.1:3000/ | grep -q 'Horas da semana'
+          if docker compose exec -T app touch /atividade/teste; then
+            echo "O container do app conseguiu escrever no registro."
+            exit 1
+          fi
+      - name: Pasta que não existe para o up, sem criar nada
+        run: |
+          if JARVIS_ATIVIDADE="$HOME/nao-existe" docker compose up -d --no-deps app; then exit 1; fi
+          test ! -e "$HOME/nao-existe"
+          docker compose up -d --no-deps --wait app
       # Até aqui, sem MCP_DB_PASSWORD: o app sobe sem o MCP configurado.
       - uses: actions/setup-node@v4
         with:
@@ -104,7 +138,7 @@ jobs:
           test "$(contar)" = "$antes"
       - name: O usuário do MCP só faz o que precisa
         run: |
-          for sql in 'DELETE FROM tarefas' 'SELECT * FROM mudancas' 'SELECT * FROM conexao_google' 'CREATE TABLE x (i int)'; do
+          for sql in 'DELETE FROM tarefas' 'SELECT * FROM mudancas' 'SELECT * FROM conexao_google' 'SELECT * FROM horas' 'SELECT * FROM cronometro' 'CREATE TABLE x (i int)'; do
             saida=$(docker compose exec -T db psql -h 127.0.0.1 -U jarvis_mcp -d jarvis -c "$sql" 2>&1) && { echo "Deixou: $sql"; exit 1; }
             grep -q 'permission denied' <<< "$saida" || { echo "$saida"; exit 1; }
           done
