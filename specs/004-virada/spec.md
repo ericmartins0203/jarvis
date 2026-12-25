@@ -35,6 +35,7 @@ Numa data marcada, o banco vira a única lista. Antes, uma triagem rápida das t
 
 - **CA-02** — Depois de importar, as abertas no JARVIS são as do arquivo menos as descartadas na triagem, com o mesmo prazo, horário, prioridade, projeto, estimativa e número de adiamentos. O importador mostra a conta: lidas, descartadas, gravadas.
 - **CA-03** — O arquivo do `npm run exportar`, importado num banco vazio, recria as mesmas tarefas. A única perda é o status "fazendo", que volta como "a fazer"; essas saem listadas no fim.
+- **CA-11** — Depois da triagem, toda tarefa com prazo tem estimativa. Sem ela, a carga do dia e o planejado × realizado não dizem nada.
 
 **Skills, no vault**
 
