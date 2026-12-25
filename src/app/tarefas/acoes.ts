@@ -7,7 +7,7 @@ import { refresh } from "next/cache";
 import { ehDataValida, ehHoraValida } from "@/lib/tarefas/datas";
 import { hoje, repositorio } from "@/lib/tarefas/fonte";
 import { validar, type Erros } from "@/lib/tarefas/regras";
-import { TarefaNaoEncontrada } from "@/lib/tarefas/repositorio";
+import { TarefaMudou, TarefaNaoEncontrada } from "@/lib/tarefas/repositorio";
 
 export type Resposta = { ok: true; id?: string } | { ok: false; erros?: Erros; mensagem?: string };
 
@@ -23,6 +23,13 @@ function falha(erro: unknown): Resposta {
     refresh();
     return { ok: false, mensagem: "Essa tarefa não existe mais. A lista foi atualizada." };
   }
+  if (erro instanceof TarefaMudou) {
+    refresh();
+    return {
+      ok: false,
+      mensagem: "Esta tarefa mudou enquanto você editava, e nada foi gravado. Copie o que precisar, feche e abra de novo para ver como ela está.",
+    };
+  }
   console.error("[jarvis] falha ao gravar:", erro);
   return { ok: false, mensagem: "Não deu para gravar. Confira se o banco está no ar e tente de novo." };
 }
@@ -34,9 +41,10 @@ export async function salvarTarefa(_anterior: Resposta | null, fd: FormData): Pr
   if (!v.ok) return { ok: false, erros: v.erros };
 
   const id = texto(fd, "id")?.trim();
+  const versao = texto(fd, "versao") || undefined;
   try {
     const repo = await repositorio();
-    const t = id ? await repo.editar(id, v.dados, hoje()) : await repo.criar(v.dados, hoje());
+    const t = id ? await repo.editar(id, v.dados, hoje(), versao) : await repo.criar(v.dados, hoje());
     refresh();
     return { ok: true, id: t.id };
   } catch (erro) {

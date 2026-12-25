@@ -75,6 +75,8 @@ export function EditorDeTarefa({ alvo, hoje, projetos, aoFechar }: Props) {
         className="p-5 sm:p-6"
       >
         {t && <input type="hidden" name="id" value={t.id} />}
+        {/* A versão de quando o editor abriu: se a tarefa mudou no meio (o Claude, outra aba), salvar avisa. */}
+        {t?.versao && <input type="hidden" name="versao" value={t.versao} />}
         <div className="flex items-baseline justify-between gap-4">
           <h2 id={`${id}-titulo`} className="text-[1.3125rem] font-bold tracking-[-0.01em]">
             {t ? "Editar tarefa" : "Nova tarefa"}
