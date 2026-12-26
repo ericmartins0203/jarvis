@@ -1,24 +1,113 @@
-import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
-import { afterEach, expect, it, vi } from "vitest";
-import { config, proxy } from "./proxy";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as porteiro from "./proxy";
+
+const DONO = "dona@exemplo.invalid";
+const ENDERECO = "https://jarvis.exemplo.ts.net:8443";
+const HOST = "jarvis.exemplo.ts.net:8443";
+const CAMINHOS = ["/", "/tarefas", "/horas?semana=2026-12-21", "/agenda", "/api/tarefas", "/api/agenda?de=2026-12-21&ate=2026-12-27", "/api/agenda/retorno?code=x", "/_next/static/chunks/a.js", "/nao-existe"];
+
+type Opcoes = { method?: string; headers?: Record<string, string> | [string, string][] };
+const pedir = (caminho: string, opcoes: Opcoes = {}) => porteiro.proxy(new NextRequest(new URL(caminho, "http://127.0.0.1:3000"), opcoes));
+const passou = (r: Response) => r.headers.get("x-middleware-next") === "1";
+
+async function recusou(r: Response, texto: string) {
+  expect(r.status).toBe(403);
+  expect(passou(r)).toBe(false);
+  const corpo = await r.text();
+  expect(corpo).toContain(texto);
+  return corpo;
+}
 
 afterEach(() => vi.unstubAllEnvs());
 
-const pedir = (host: string) => proxy(new NextRequest("http://127.0.0.1:3000/horas", { headers: { host } }));
+describe("sem JARVIS_DONO, no notebook e na demo", () => {
+  it("CA-04: passa este aparelho e o endereço de JARVIS_URL; o resto leva 403 e o endereço certo", async () => {
+    vi.stubEnv("JARVIS_URL", "http://jarvis.local:3100");
+    for (const caminho of CAMINHOS) {
+      for (const host of ["localhost:3000", "127.0.0.1:3000", "jarvis.local:3100"]) expect(passou(pedir(caminho, { headers: { host } }))).toBe(true);
+    }
+    for (const host of ["exemplo.invalid", "127.0.0.1.exemplo.invalid:3000", "outro.ts.net"]) {
+      await recusou(pedir("/horas", { headers: { host } }), "http://jarvis.local:3100");
+    }
+  });
 
-it("passa este aparelho e o endereço de JARVIS_URL; o resto leva 403 e o endereço certo", async () => {
-  vi.stubEnv("JARVIS_URL", "https://jarvis.exemplo.ts.net");
-  for (const h of ["localhost:3000", "127.0.0.1:3000", "jarvis.exemplo.ts.net"]) expect(pedir(h).headers.get("x-middleware-next")).toBe("1");
-  for (const h of ["exemplo.invalid", "127.0.0.1.exemplo.invalid:3000", "outro.ts.net"]) {
-    const r = pedir(h);
-    expect(r.status).toBe(403);
-    expect(await r.text()).toContain("https://jarvis.exemplo.ts.net");
-  }
+  it("CA-04: a demo abre em https sem dono, e o cabeçalho de identidade não faz diferença", () => {
+    vi.stubEnv("JARVIS_URL", ENDERECO);
+    vi.stubEnv("JARVIS_DEMO", "1");
+    expect(passou(pedir("/", { headers: { host: HOST } }))).toBe(true);
+    expect(passou(pedir("/", { headers: { host: HOST, "tailscale-user-login": "outra@exemplo.invalid" } }))).toBe(true);
+  });
+
+  it("CA-10: em https e fora da demo, recusa tudo e diz qual variável falta", async () => {
+    vi.stubEnv("JARVIS_URL", ENDERECO);
+    for (const dono of ["", "   "]) {
+      vi.stubEnv("JARVIS_DONO", dono);
+      for (const caminho of CAMINHOS) {
+        const corpo = await recusou(pedir(caminho, { headers: { host: HOST, "tailscale-user-login": DONO } }), "Falta a JARVIS_DONO");
+        expect(corpo).not.toContain("exemplo");
+      }
+      expect(passou(pedir("/api/saude", { headers: { host: HOST } }))).toBe(true);
+    }
+  });
 });
 
-it("vale para páginas e APIs, não para os arquivos do build", () => {
-  const passa = (url: string) => unstable_doesMiddlewareMatch({ config, nextConfig: {}, url });
-  for (const url of ["/", "/horas?semana=2026-12-21", "/tarefas", "/agenda", "/api/tarefas", "/api/agenda/retorno"]) expect(passa(url)).toBe(true);
-  expect(passa("/_next/static/chunks/a.js")).toBe(false);
+describe("com JARVIS_DONO, na VPS", () => {
+  beforeEach(() => {
+    vi.stubEnv("JARVIS_URL", ENDERECO);
+    vi.stubEnv("JARVIS_DONO", DONO);
+  });
+
+  it("CA-02: sem o cabeçalho ou com outro login, página, API, arquivo e gravação levam 403 sem dado", async () => {
+    const intrusos: Record<string, string>[] = [
+      {},
+      { "tailscale-user-login": "" },
+      { "tailscale-user-login": "outra@exemplo.invalid" },
+      { "tailscale-user-login": `${DONO}.exemplo.invalid` },
+      { "tailscale-user-login": `x${DONO}` },
+      { "tailscale-user-login": `outra@exemplo.invalid, ${DONO}` },
+      { "tailscale-user-login": `${DONO}, ${DONO}` },
+      { "tailscale-user-name": DONO, "x-forwarded-user": DONO, authorization: `Basic ${btoa(`${DONO}:x`)}` },
+    ];
+    for (const caminho of CAMINHOS) {
+      for (const host of [HOST, "localhost:3000", "127.0.0.1:3000", "exemplo.invalid"]) {
+        for (const method of ["GET", "POST"]) {
+          for (const intruso of intrusos) {
+            const corpo = await recusou(pedir(caminho, { method, headers: { host, "next-action": "40abc", ...intruso } }), "só abre para o dono");
+            // Nem o dono, nem o endereço: quem está de fora não aprende nada.
+            expect(corpo).not.toMatch(/exemplo|https?:/);
+          }
+        }
+      }
+    }
+  });
+
+  it("CA-02: o cabeçalho repetido não passa, mesmo que um deles seja o certo", async () => {
+    const headers: [string, string][] = [["host", HOST], ["tailscale-user-login", "outra@exemplo.invalid"], ["tailscale-user-login", DONO]];
+    await recusou(pedir("/", { headers }), "só abre para o dono");
+  });
+
+  it("CA-05: o que chega pelo Funnel, que não traz login, leva 403", async () => {
+    await recusou(pedir("/", { headers: { host: HOST, "tailscale-funnel-request": "?1", "x-forwarded-for": "203.0.113.9" } }), "só abre para o dono");
+  });
+
+  it("o dono entra em tudo, com maiúsculas ou não; por outro endereço, fica sabendo qual abrir", async () => {
+    for (const login of [DONO, "Dona@Exemplo.invalid"]) {
+      for (const caminho of CAMINHOS) expect(passou(pedir(caminho, { headers: { host: HOST, "tailscale-user-login": login } }))).toBe(true);
+    }
+    await recusou(pedir("/", { headers: { host: "exemplo.invalid", "tailscale-user-login": DONO } }), ENDERECO);
+  });
+
+  it("CA-03: só /api/saude, exatamente, passa sem identidade", async () => {
+    for (const caminho of ["/api/saude", "/api/saude?x=1"]) expect(passou(pedir(caminho, { headers: { host: "localhost:3000" } }))).toBe(true);
+    for (const caminho of ["/api/saude/", "/api/saude/x", "/api/saudex", "/api/Saude", "//api/saude", "/api/saude%2f", "/api/saude;x", "/x/api/saude", "/tarefas?/api/saude"]) {
+      const r = pedir(caminho, { headers: { host: HOST } });
+      expect(passou(r), caminho).toBe(false);
+      expect(r.status, caminho).toBe(403);
+    }
+  });
+});
+
+it("CA-03: o porteiro não tem lista de exceções: sem matcher, o Next o chama para todo caminho", () => {
+  expect(porteiro).not.toHaveProperty("config");
 });

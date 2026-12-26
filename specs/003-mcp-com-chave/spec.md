@@ -52,6 +52,7 @@ O mesmo servidor, ligado o tempo todo na VPS e publicado em https pelo Tailscale
 - **CA-10** — Parar o MCP não derruba a tela, nem o contrário.
 - **CA-11** — O container usa o banco pelo `jarvis_mcp`, com as permissões de hoje.
 - **CA-12** — O MCP local do notebook segue funcionando até a virada.
+- **CA-15** — O container do MCP alcança o banco, mas não o app: numa rede em comum, quem o invadisse forjaria a identidade do dono e abriria a tela (002).
 
 **Em uso** (Eric)
 
@@ -93,3 +94,4 @@ Fontes: [conector próprio por URL](https://claude.com/docs/connectors/custom/re
 ## Histórico
 
 - 2026-12-25 — rascunho criado. Substitui o "MCP com login (OAuth), por HTTP" do plano anterior.
+- 2026-12-25 — acrescentado o CA-15, consequência do 002.

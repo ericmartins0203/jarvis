@@ -34,7 +34,7 @@ Em **Clientes → Criar cliente**:
    http://localhost:3000/api/agenda/retorno
    ```
 
-   Se você mudou a porta ou a `JARVIS_URL`, a página <http://localhost:3000/agenda> mostra o endereço certo para copiar.
+   Se você mudou a porta ou a `JARVIS_URL`, a página <http://localhost:3000/agenda> mostra o endereço certo para copiar. Na VPS, abra essa página pelo endereço dela: é outro endereço, e os dois podem ficar cadastrados.
 3. Copie o ID e o segredo para o `.env` do JARVIS:
 
    ```

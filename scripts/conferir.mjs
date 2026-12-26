@@ -32,9 +32,11 @@ function rodar(programa, args) {
 
 const compose = (...args) => rodar("docker", ["compose", ...args]);
 
-async function pedir(porta, caminho) {
+/** Com JARVIS_DONO, o app só responde ao dono. Daqui de dentro, quem confere já lê o .env. */
+async function pedir(env, caminho) {
+  const headers = env.JARVIS_DONO ? { "Tailscale-User-Login": env.JARVIS_DONO } : {};
   try {
-    const r = await fetch(`http://127.0.0.1:${porta}${caminho}`, { signal: AbortSignal.timeout(LIMITE_MS), redirect: "manual" });
+    const r = await fetch(`http://127.0.0.1:${env.JARVIS_PORTA || "3000"}${caminho}`, { headers, signal: AbortSignal.timeout(LIMITE_MS), redirect: "manual" });
     return { respondeu: true, status: r.status, corpo: await r.json().catch(() => null) };
   } catch {
     return { respondeu: false };
@@ -130,9 +132,10 @@ async function conferirMigracoes() {
   return ok(`Migrações aplicadas (${noBanco})`);
 }
 
-async function conferirTela(porta) {
-  const r = await pedir(porta, "/api/tarefas");
+async function conferirTela(env) {
+  const r = await pedir(env, "/api/tarefas");
   if (!r.respondeu) return falta("A tela não responde.", "docker compose logs app", COM_DADO);
+  if (r.status === 403) return falta("A tela recusou a conferência.", "No .env, confira a JARVIS_DONO e a JARVIS_URL (docs/vps.md).", RECRIAR);
   if (r.status !== 200 || !r.corpo?.modo) {
     return falta("A porta do JARVIS responde, mas não com as tarefas.", "Se outro programa usa essa porta, mude a JARVIS_PORTA no .env.", RECRIAR);
   }
@@ -222,10 +225,10 @@ async function conferirLeituraDoRegistro(env) {
   return falta("Não consegui conferir se o app lê o registro.", RECRIAR);
 }
 
-async function conferirAgenda(porta) {
+async function conferirAgenda(env) {
   const GUIA = "Passo a passo: docs/google-agenda.md";
   const hoje = new Intl.DateTimeFormat("sv-SE", { timeZone: FUSO }).format(Date.now());
-  const r = await pedir(porta, `/api/agenda?de=${hoje}&ate=${hoje}`);
+  const r = await pedir(env, `/api/agenda?de=${hoje}&ate=${hoje}`);
   switch (r.corpo?.estado) {
     case "conectada":
       return r.corpo.desatualizada ? falta("O Google Agenda está conectado, mas não respondeu agora.", "Tente de novo em alguns minutos.") : ok("Google Agenda conectado");
@@ -258,11 +261,10 @@ async function conferirTudo() {
   itens.push(containers);
   if (containers.situacao !== "ok") return { itens: [...itens, registro], resto: "Migrações, tela e agenda ficam para depois disso." };
 
-  const porta = env.JARVIS_PORTA || "3000";
-  const [migracoes, tela, leitura] = await Promise.all([conferirMigracoes(), conferirTela(porta), conferirLeituraDoRegistro(env)]);
+  const [migracoes, tela, leitura] = await Promise.all([conferirMigracoes(), conferirTela(env), conferirLeituraDoRegistro(env)]);
   itens.push(migracoes, tela, registro, leitura);
   if (tela.situacao !== "ok") return { itens, resto: "A agenda fica para depois disso." };
-  itens.push(await conferirAgenda(porta));
+  itens.push(await conferirAgenda(env));
   return { itens, resto: "" };
 }
 

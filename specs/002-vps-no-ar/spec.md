@@ -1,7 +1,7 @@
 ---
 id: 002
 title: "VPS no ar, com a tela no celular"
-status: rascunho
+status: revisao
 classificacao: pontual
 projeto: jarvis
 criado: 2026-12-25
@@ -31,6 +31,8 @@ Na VPS, o mesmo comando do notebook: um clone do repositório e `docker compose 
 - **CA-06** — Depois de reiniciar a VPS, banco, app e endereço voltam sozinhos.
 - **CA-07** — O primeiro backup sai da VPS e `restaurar.sh --teste` passa, antes de existir ali dado que não possa se perder.
 - **CA-08** — O guia diz como atualizar, como voltar à versão anterior e o que fazer se a migração já rodou.
+- **CA-10** — Com `JARVIS_URL` em https e sem `JARVIS_DONO`, fora da demo, o app recusa tudo menos `/api/saude` e diz qual variável falta.
+- **CA-11** — Outro site, aberto no aparelho do dono, não grava nada no JARVIS nem consegue mostrá-lo dentro de uma moldura.
 - **CA-09** (Eric) — A agenda conecta pelo endereço novo. Se o Google recusar o endereço, o resto segue sem ela, e o caso vira correção à parte.
 
 ## Decisões
@@ -38,6 +40,7 @@ Na VPS, o mesmo comando do notebook: um clone do repositório e `docker compose 
 - **A tela fica na porta 8443; a 443 fica livre para o MCP (003).** O Claude chama conectores pela 443.
 - **O cabeçalho de identidade é confiável** porque o Serve apaga o que vier forjado, o Funnel não o preenche e o app só ouve em `127.0.0.1`.
 - **`Host: localhost` não prova nada na VPS:** quem chega pelo Serve escolhe o `Host`. Por isso, ali, a identidade vale para tudo.
+- **A máquina não pode expirar na rede.** Por padrão, o Tailscale desconecta cada máquina depois de 180 dias. Com o SSH fechado para a internet, seria ficar trancado do lado de fora.
 - **Deploy à mão.** O do Actions guarda no GitHub uma chave que equivale a root. Só compensa quando atualizar à mão incomodar.
 
 ## Fora de escopo
@@ -49,3 +52,6 @@ Na VPS, o mesmo comando do notebook: um clone do repositório e `docker compose 
 ## Histórico
 
 - 2026-12-25 — rascunho criado.
+- 2026-12-25 — aprovada pelo Eric; implementação começou.
+- 2026-12-25 — acrescentados: o CA-10, porque esquecer a variável deixaria a tela aberta sem nenhum aviso; o CA-11, porque a identidade vem da rede, e qualquer site aberto no celular a usaria; e a decisão sobre a máquina que expira na rede.
+- 2026-12-25 — código pronto, em revisão no PR. O que depende da VPS (CA-01, CA-05, CA-06, CA-07 e CA-09) espera o Eric.
