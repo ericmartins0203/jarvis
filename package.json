@@ -14,6 +14,7 @@
     "typecheck": "prisma generate && next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "conferir": "node scripts/conferir.mjs",
     "importar": "tsx scripts/importar.ts",
     "atividade:instalar": "node atividade/instalar.mjs",
     "atividade:remover": "node atividade/instalar.mjs --remover",

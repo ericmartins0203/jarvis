@@ -1,4 +1,5 @@
-# O que muda na VPS, por cima do compose.yaml. Guia: docs/deploy.md
+# Só para o deploy pelo GitHub Actions (docs/deploy.md), por cima do compose.yaml.
+# Sem ele, a VPS usa o compose.yaml como o notebook (docs/vps.md).
 #
 # As imagens vêm prontas do GHCR, com a tag do commit. Quem escreve JARVIS_TAG
 # e COMPOSE_FILE no .env da VPS é o infra/vps/implantar.sh; depois do primeiro
