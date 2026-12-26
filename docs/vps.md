@@ -122,15 +122,17 @@ Faça os três, nesta ordem, antes de existir ali algo que você não possa perd
 cd /opt/jarvis
 sudo systemctl start jarvis-backup      # um backup de agora, antes de mexer
 git switch main && git pull --ff-only
-docker compose up -d --build --wait app
+docker compose build && docker compose run --rm migrar && docker compose up -d --wait app
 ```
 
-O app antigo segue no ar durante a montagem. Se a montagem ou a migração do banco falhar, ele continua: o app não foi trocado. Se quem falhar for o app novo, o último comando termina com erro e a tela fica fora: volte à versão anterior:
+O app antigo segue no ar enquanto o novo é montado e o banco, migrado: se um dos dois falhar, a linha para ali e nada foi trocado. Não encurte para um `up --build` só: o Compose tiraria o app antigo do ar antes de migrar.
+
+Se quem falhar for o app novo, a linha termina com erro e a tela fica fora. Volte à versão anterior:
 
 ```bash
 git log --oneline -10                   # ache a que funcionava
 git switch --detach COMMIT
-docker compose up -d --build --wait app
+docker compose build && docker compose run --rm migrar && docker compose up -d --wait app
 ```
 
 **A migração do banco não volta.** A versão antiga sobe assim mesmo, com o banco já migrado, porque ignora a migração que não conhece. Se ela não se entender com o banco, restaure o backup feito antes: [backup.md](backup.md#restaurar).

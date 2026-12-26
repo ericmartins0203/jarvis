@@ -193,7 +193,10 @@ jobs:
 
           antes=$(docker compose ps -q app)
           printf 'services:\n  migrar:\n    command: ["false"]\n' > /tmp/migracao-que-falha.yaml
-          if JARVIS_TZ=UTC docker compose -f compose.yaml -f /tmp/migracao-que-falha.yaml up -d --wait app; then exit 1; fi
+          falha() { docker compose -f compose.yaml -f /tmp/migracao-que-falha.yaml "$@"; }
+          # A ordem do guia. Com um `up` só, o Compose tira o app antigo antes de migrar.
+          grep -qF 'docker compose run --rm migrar && docker compose up -d --wait app' docs/vps.md
+          if falha run --rm migrar && falha up -d --wait app; then exit 1; fi
           test "$(docker compose ps -q app)" = "$antes"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/)" = 200
           docker compose up -d --wait app
