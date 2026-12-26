@@ -1,6 +1,6 @@
 # JARVIS no notebook, em Docker
 
-Três containers, do mesmo jeito que vão rodar na VPS na Etapa 2:
+Três containers, do mesmo jeito que rodam na VPS ([vps.md](vps.md)):
 
 - **db**: o Postgres 18 (com pgvector), onde as tarefas moram. Os dados ficam num volume do Docker e sobrevivem a `docker compose down`.
 - **migrar**: aplica as migrações pendentes e sai.

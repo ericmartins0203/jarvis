@@ -1,0 +1,33 @@
+# No máximo um PR por semana para cada tipo, com tudo junto. Falha de segurança não espera a
+# semana: vem à parte, se os alertas estiverem ligados em Settings → Advanced Security.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: America/Sao_Paulo }
+    open-pull-requests-limit: 1
+    groups:
+      npm: { patterns: ["*"] }
+    ignore:
+      # Versão principal muda comportamento: é decisão, não rotina.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    commit-message: { prefix: "chore(npm)" }
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: America/Sao_Paulo }
+    open-pull-requests-limit: 1
+    groups:
+      actions: { patterns: ["*"] }
+    commit-message: { prefix: "chore(ci)" }
+
+  # Só o Dockerfile (o Node). O Postgres do compose.yaml fica de fora: trocar a versão
+  # principal dele exige migrar os dados.
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: America/Sao_Paulo }
+    open-pull-requests-limit: 1
+    groups:
+      imagens: { patterns: ["*"] }
+    commit-message: { prefix: "chore(docker)" }
