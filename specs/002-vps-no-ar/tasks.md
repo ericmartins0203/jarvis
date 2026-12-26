@@ -12,10 +12,10 @@
 
 ### Tarefa 1 — O app confere quem pede
 
-**CAs:** CA-02, CA-03, CA-04, CA-05, CA-10 · **Depende de:** nenhuma · **Arquivos:** `src/lib/acesso.ts`, `src/proxy.ts`, `src/app/api/saude/route.ts`, `Dockerfile`, `compose.yaml`, `scripts/conferir.mjs`
+**CAs:** CA-02, CA-03, CA-04, CA-05, CA-10 · **Depende de:** nenhuma · **Arquivos:** `src/lib/acesso.ts`, `src/proxy.ts`, `Dockerfile`, `compose.yaml`, `scripts/conferir.mjs`
 
-- [x] Testes do porteiro: sem cabeçalho, outro login, `Host: localhost`, gravação, vizinhos de `/api/saude`, sem a variável
-- [x] O porteiro passa a valer para tudo, sem exceção por caminho além de `/api/saude`
+- [x] Testes do porteiro: sem cabeçalho, outro login, `Host: localhost`, gravação, endereços que o Next limpa, sem a variável
+- [x] O porteiro passa a valer para tudo, sem exceção por caminho
 - [x] No CI, com a imagem de verdade: só o dono abre, e o container continua saudável
 
 ### Tarefa 2 — Da VPS vazia à tela no celular

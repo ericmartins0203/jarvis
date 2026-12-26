@@ -77,7 +77,7 @@ tailscale whois "$(tailscale ip -4)"
 O terceiro mostra dois nomes: o da máquina, em *Machine* (`jarvis.ALGUMA-COISA.ts.net`), e o seu login, em *User*. Troque os dois abaixo antes de colar:
 
 ```bash
-(umask 077; cat > .env) <<FIM
+(umask 077; set -C; cat > .env) <<FIM
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
 JARVIS_URL=https://jarvis.ALGUMA-COISA.ts.net:8443
 JARVIS_DONO=SEU-LOGIN
@@ -85,6 +85,8 @@ FIM
 docker compose up -d --build --wait app
 sudo tailscale serve --bg --https=8443 3000
 ```
+
+Para corrigir o `.env` depois, use `nano .env`. O bloco não escreve por cima, de propósito: ele criaria outra senha, e o banco só aceita a primeira.
 
 A montagem leva alguns minutos. Na primeira vez, o último comando mostra um link para ligar o https na sua conta do Tailscale; autorize e rode de novo.
 
@@ -122,7 +124,7 @@ Faça os três, nesta ordem, antes de existir ali algo que você não possa perd
 cd /opt/jarvis
 sudo systemctl start jarvis-backup      # um backup de agora, antes de mexer
 git switch main && git pull --ff-only
-docker compose build && docker compose run --rm migrar && docker compose up -d --wait app
+docker compose build --pull && docker compose run --rm migrar && docker compose up -d --wait app
 ```
 
 O app antigo segue no ar enquanto o novo é montado e o banco, migrado: se um dos dois falhar, a linha para ali e nada foi trocado. Não encurte para um `up --build` só: o Compose tiraria o app antigo do ar antes de migrar.
@@ -132,7 +134,7 @@ Se quem falhar for o app novo, a linha termina com erro e a tela fica fora. Volt
 ```bash
 git log --oneline -10                   # ache a que funcionava
 git switch --detach COMMIT
-docker compose build && docker compose run --rm migrar && docker compose up -d --wait app
+docker compose build --pull && docker compose run --rm migrar && docker compose up -d --wait app
 ```
 
 **A migração do banco não volta.** A versão antiga sobe assim mesmo, com o banco já migrado, porque ignora a migração que não conhece. Se ela não se entender com o banco, restaure o backup feito antes: [backup.md](backup.md#restaurar).
@@ -143,11 +145,12 @@ docker compose build && docker compose run --rm migrar && docker compose up -d -
 docker compose run --rm migrar ./node_modules/.bin/prisma migrate resolve --rolled-back NOME_DA_MIGRACAO
 ```
 
-As imagens antigas ficam no disco. De vez em quando, `docker image prune` apaga as que ninguém usa.
+De vez em quando, duas coisas que não acontecem sozinhas: `docker image prune` apaga as imagens antigas, e `docker compose pull db && docker compose up -d --wait app` traz as correções do Postgres 18.
 
 ## Se algo der errado
 
 - **"Este JARVIS só abre para o dono", e você é o dono:** a `JARVIS_DONO` não é igual ao login que o `tailscale whois` mostra. Corrija o `.env` e rode `docker compose up -d --wait app`.
+- **`container jarvis-app-1 is unhealthy`:** o motivo está em `docker compose logs app`. O mais comum é faltar a `JARVIS_DONO` no `.env`.
 - **"Endereço não permitido":** a mensagem diz qual abrir. A `JARVIS_URL` precisa ter o `:8443`.
 - **O endereço não abre no celular:** confira se o Tailscale está ligado ali. Na VPS, `sudo tailscale serve status` mostra o que está publicado, e `docker compose ps`, se o app está `healthy`.
 - **`permission denied` no `docker`:** o grupo só vale a partir do próximo login. Saia da VPS e entre de novo.

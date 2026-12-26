@@ -5,7 +5,7 @@ import * as porteiro from "./proxy";
 const DONO = "dona@exemplo.invalid";
 const ENDERECO = "https://jarvis.exemplo.ts.net:8443";
 const HOST = "jarvis.exemplo.ts.net:8443";
-const CAMINHOS = ["/", "/tarefas", "/horas?semana=2026-12-21", "/agenda", "/api/tarefas", "/api/agenda?de=2026-12-21&ate=2026-12-27", "/api/agenda/retorno?code=x", "/_next/static/chunks/a.js", "/nao-existe"];
+const CAMINHOS = ["/", "/tarefas", "/horas?semana=2026-12-21", "/agenda", "/api/tarefas", "/api/agenda?de=2026-12-21&ate=2026-12-27", "/api/agenda/retorno?code=x", "/_next/static/chunks/a.js", "/_next/data/x/tarefas.json", "/tarefas.rsc", "/api/saude", "/favicon.ico", "/nao-existe"];
 
 type Opcoes = { method?: string; headers?: Record<string, string> | [string, string][] };
 const pedir = (caminho: string, opcoes: Opcoes = {}) => porteiro.proxy(new NextRequest(new URL(caminho, "http://127.0.0.1:3000"), opcoes));
@@ -19,6 +19,7 @@ async function recusou(r: Response, texto: string) {
   return corpo;
 }
 
+const log = vi.spyOn(console, "error").mockImplementation(() => {});
 afterEach(() => vi.unstubAllEnvs());
 
 describe("sem JARVIS_DONO, no notebook e na demo", () => {
@@ -47,8 +48,18 @@ describe("sem JARVIS_DONO, no notebook e na demo", () => {
         const corpo = await recusou(pedir(caminho, { headers: { host: HOST, "tailscale-user-login": DONO } }), "Falta a JARVIS_DONO");
         expect(corpo).not.toContain("exemplo");
       }
-      expect(passou(pedir("/api/saude", { headers: { host: HOST } }))).toBe(true);
     }
+    // O healthcheck só diz "unhealthy": o motivo precisa estar no log, uma vez.
+    expect(log.mock.calls).toEqual([[expect.stringContaining("Falta a JARVIS_DONO")]]);
+  });
+
+  it("CA-10: sem variável nenhuma, um proxy em https à frente do app também é recusado", async () => {
+    const doFunnel = { host: "localhost", "x-forwarded-proto": "https", "tailscale-funnel-request": "?1" };
+    for (const caminho of CAMINHOS) await recusou(pedir(caminho, { headers: doFunnel }), "Falta a JARVIS_DONO");
+    // O Next preenche este cabeçalho sozinho, com http, em todo pedido direto.
+    expect(passou(pedir("/", { headers: { host: "localhost:3000", "x-forwarded-proto": "http" } }))).toBe(true);
+    vi.stubEnv("JARVIS_DEMO", "1");
+    expect(passou(pedir("/", { headers: doFunnel }))).toBe(true);
   });
 });
 
@@ -97,17 +108,9 @@ describe("com JARVIS_DONO, na VPS", () => {
     }
     await recusou(pedir("/", { headers: { host: "exemplo.invalid", "tailscale-user-login": DONO } }), ENDERECO);
   });
-
-  it("CA-03: só /api/saude, exatamente, passa sem identidade", async () => {
-    for (const caminho of ["/api/saude", "/api/saude?x=1"]) expect(passou(pedir(caminho, { headers: { host: "localhost:3000" } }))).toBe(true);
-    for (const caminho of ["/api/saude/", "/api/saude/x", "/api/saudex", "/api/Saude", "//api/saude", "/api/saude%2f", "/api/saude;x", "/x/api/saude", "/tarefas?/api/saude"]) {
-      const r = pedir(caminho, { headers: { host: HOST } });
-      expect(passou(r), caminho).toBe(false);
-      expect(r.status, caminho).toBe(403);
-    }
-  });
 });
 
-it("CA-03: o porteiro não tem lista de exceções: sem matcher, o Next o chama para todo caminho", () => {
+// O que o Next faz com o endereço antes de chamar o porteiro só o app inteiro mostra: é o CI que prova.
+it("CA-03: sem matcher, o Next chama o porteiro para todo caminho", () => {
   expect(porteiro).not.toHaveProperty("config");
 });

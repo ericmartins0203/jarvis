@@ -69,6 +69,11 @@ Actions → **Deploy** → *Run workflow*, na `main`. Sem algum segredo, ele par
 
 O deploy acrescenta `COMPOSE_FILE` e `JARVIS_TAG` ao `.env` da VPS. Não mexa nessas duas. Para conferir, na VPS: `cd /opt/jarvis && docker compose ps`, com `db` e `app` em `healthy`. O endereço da tela não muda.
 
+Duas diferenças a partir daqui:
+
+- **No primeiro Deploy não há versão anterior para voltar.** Se o app novo não subir, `docker compose up -d --wait app` traz de volta o do clone.
+- **Os scripts novos chegam em `/opt/jarvis/pacote/infra/vps/`.** Quando o do backup mudar, é o de lá que se roda.
+
 ## Versão nova
 
 Rode o **Deploy** de novo. Se a versão mexe no banco, faça antes um backup: `sudo systemctl start jarvis-backup`.

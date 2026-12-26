@@ -1,8 +1,8 @@
 import { carregarTarefas } from "@/lib/tarefas/fonte";
 import { agruparPorPrazo, resumir } from "@/lib/tarefas/visao";
 
-// GET /api/tarefas — as mesmas tarefas da tela, em JSON, para a tela saber se
-// o servidor responde, para o `npm run conferir` e para testes. Só leitura.
+// GET /api/tarefas — as mesmas tarefas da tela, em JSON, para a home,
+// para o healthcheck do container e para testes. Só leitura.
 export const dynamic = "force-dynamic";
 
 export async function GET() {
