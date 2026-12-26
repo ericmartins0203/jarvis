@@ -1,6 +1,6 @@
 # JARVIS no notebook, em Docker
 
-Três containers, do mesmo jeito que vão rodar na VPS na Etapa 2:
+Três containers, do mesmo jeito que rodam na VPS ([vps.md](vps.md)):
 
 - **db**: o Postgres 18 (com pgvector), onde as tarefas moram. Os dados ficam num volume do Docker e sobrevivem a `docker compose down`.
 - **migrar**: aplica as migrações pendentes e sai.
@@ -34,8 +34,10 @@ A primeira vez leva alguns minutos (baixa as imagens do Node e do Postgres e faz
 Para conferir:
 
 ```bash
-docker compose ps        # db e app "healthy"; migrar aparece como "exited (0)", que é o certo
+npm run conferir
 ```
+
+Ele diz, linha a linha, o que está certo, o que falta e como arrumar. A saída não leva dado seu. Para provar tudo de uma vez, na ordem, siga o [ensaio](ensaio.md).
 
 ## Usar
 
@@ -85,7 +87,7 @@ Para olhar o banco: `docker compose exec db psql -U jarvis -d jarvis`.
 | Desligar | `docker compose down` (os dados ficam) |
 | Ver a demo, sem banco | `JARVIS_DEMO=1 docker compose up -d` ou `npm run demo` |
 
-**Cuidado:** `docker compose down -v` apaga o volume do banco, com todas as tarefas. O backup automático é só da VPS ([docs/deploy.md](deploy.md)). No notebook, para guardar uma cópia:
+**Cuidado:** `docker compose down -v` apaga o volume do banco, com todas as tarefas. O backup automático é só da VPS ([backup.md](backup.md)). No notebook, para guardar uma cópia:
 
 ```bash
 docker compose exec -T db pg_dump -U jarvis -d jarvis > backup-jarvis.sql
@@ -98,10 +100,10 @@ Os containers voltam sozinhos quando o Docker liga (`restart: unless-stopped`). 
 
 ## O que fica protegido
 
-- As portas do app e do banco ficam presas em `127.0.0.1`: só o próprio notebook acessa. O acesso pelo celular vem com o Tailscale.
+- As portas do app e do banco ficam presas em `127.0.0.1`: só o próprio notebook acessa. Pelo celular, só na VPS, com o Tailscale ([vps.md](vps.md)).
 - O app roda com um usuário sem privilégios, e o sistema de arquivos do container é só leitura.
 - Páginas, APIs e gravações só respondem por `localhost`, `127.0.0.1` ou o endereço do `JARVIS_URL`. Outro endereço leva um 403 que diz qual abrir. Isso impede que um site aberto no navegador leia o JARVIS apontando o domínio dele para o seu computador.
-- As Server Actions do Next conferem se o pedido veio da própria página.
+- As Server Actions do Next conferem se o pedido veio da própria página, e nenhum site consegue mostrar o JARVIS dentro de uma moldura.
 - O `.env` não entra na imagem (`.dockerignore`).
 
 ## Se algo der errado

@@ -49,7 +49,7 @@ cp .env.example .env     # troque a senha nas duas linhas
 docker compose up -d --build
 ```
 
-e abra <http://localhost:3000>. O passo a passo, o importador e o que fazer se algo der errado estão em [docs/local.md](docs/local.md).
+e abra <http://localhost:3000>. O `npm run conferir` diz se está tudo certo e o que falta. O passo a passo, o importador e o que fazer se algo der errado estão em [docs/local.md](docs/local.md).
 
 Para ver com tarefas fictícias, sem banco: `npm install && npm run demo`.
 
@@ -67,11 +67,16 @@ npm run dev
 npm test          # regras, parser, vistas e, com DATABASE_URL_TESTE, o banco (Vitest)
 npm run typecheck
 npm run build
+npm run e2e       # os fluxos no navegador, sobre a demo (precisa do build)
+npm run auditar   # falhas conhecidas que chegam ao app
 ```
+
+Os testes de navegador usam o Chrome instalado. No WSL, sem ele: `npx playwright install --with-deps chrome`.
 
 - `prisma/schema.prisma` e `prisma/migrations/`: o banco. `src/lib/banco.ts` cria o cliente.
 - `src/lib/tarefas/`: `regras.ts` (validação, adiar, concluir), `repositorio-banco.ts` e `repositorio-memoria.ts` (a demo), `visao.ts` (os recortes das telas), `parser.ts` e `importacao.ts` (o `tarefas.md`).
 - `src/lib/horas/`: `registro.ts` (lê o arquivo do hook), `regras.ts`, `visao.ts` e os repositórios. A conta do tempo é `atividade/calculo.mjs`, a mesma do resumo no terminal.
+- `e2e/`: os fluxos que já quebraram, no navegador. Cada teste liga a própria demo, com o relógio numa quarta-feira fixa.
 - `src/app/tarefas/`: as telas; `acoes.ts` são as Server Actions que gravam.
 - Next.js 16, React 19, Prisma 7, Postgres 18, Tailwind 4, TypeScript.
 
@@ -93,6 +98,7 @@ Eles apagam as tabelas antes de cada teste. Use um banco só para isso, nunca o 
 | `SECOND_BRAIN_PATH` | Pasta do vault. Só o importador usa. Aceita `~`. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Credenciais do Google Agenda, opcionais. Veja [docs/google-agenda.md](docs/google-agenda.md). |
 | `JARVIS_URL` | O endereço em que você abre o JARVIS, também usado na volta do Google. Fora ele, só `localhost` e `127.0.0.1` são aceitos. Padrão: `http://localhost:3000`. |
+| `JARVIS_DONO` | Na VPS, o seu login no Tailscale: só ele abre a tela. Obrigatória quando a `JARVIS_URL` é https. Veja [docs/vps.md](docs/vps.md). |
 | `JARVIS_ATIVIDADE` | Pasta do registro de atividade, para as sugestões de horas, opcional. Veja [docs/horas.md](docs/horas.md). |
 | `JARVIS_USUARIO` | `UID:GID` do container do app, se o seu usuário no WSL não for o 1000. |
 | `JARVIS_TZ` | Fuso usado para "hoje" e para a semana. Padrão: `America/Sao_Paulo`. |
@@ -101,9 +107,9 @@ Eles apagam as tabelas antes de cada teste. Use um banco só para isso, nunca o 
 
 ## Servidor
 
-A VPS que vai receber o JARVIS se prepara com os scripts de `infra/vps/`. O passo a passo está em [docs/vps.md](docs/vps.md).
+Na VPS, o JARVIS roda como no notebook, com `docker compose up -d --build`. A tela abre em https no celular, só pela rede Tailscale e só para o dono: o app confere quem pede. Da VPS vazia à tela, com a atualização e a volta: [docs/vps.md](docs/vps.md).
 
-O deploy é manual, pelo GitHub Actions: publica as imagens no GHCR, entra no Tailscale só durante o deploy e, se o app novo não ficar saudável, volta o anterior. O banco vai todo dia, criptografado, para um armazenamento S3 compatível. Segredos, primeiro deploy e restauração: [docs/deploy.md](docs/deploy.md).
+O banco vai todo dia, criptografado, para um armazenamento S3 compatível: [docs/backup.md](docs/backup.md). O deploy por um botão no GitHub Actions é opcional: [docs/deploy.md](docs/deploy.md).
 
 ## Formato do tarefas.md
 

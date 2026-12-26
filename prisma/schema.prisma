@@ -66,7 +66,7 @@ model Mudanca {
   id       BigInt   @id @default(autoincrement())
   tarefaId String   @map("tarefa_id") @db.Uuid
   acao     Acao
-  /// "tela", "importador" e, na Etapa 2, "mcp".
+  /// "tela", "importador" ou "mcp".
   origem   String
   antes    Json?
   depois   Json?
