@@ -10,17 +10,7 @@ Pré-requisito: a tela no ar pelo `vps.md`. O Deploy usa a mesma pasta, o mesmo 
 | Actions → **Deploy** | Só à mão e só da `main`: publica as imagens, entra no Tailscale, migra, sobe e confere |
 | `implantar.sh` | O que roda na VPS: baixa, migra, sobe, confere e, se preciso, volta o app |
 
-## 1. Fixar a action do Tailscale, antes de qualquer segredo
-
-O `deploy.yml` usa `tailscale/github-action@v4`. Uma tag pode ser trocada por outro código, e essa action recebe o segredo da sua rede. Pegue o commit da tag:
-
-```bash
-gh api repos/tailscale/github-action/commits/v4 --jq .sha
-```
-
-No `deploy.yml`, troque `@v4` por `@` e esse SHA, com `# v4` no fim da linha, apague o aviso de cima e faça o merge na `main`. Só então siga.
-
-## 2. Tailscale para o deploy
+## 1. Tailscale para o deploy
 
 No painel do Tailscale:
 
@@ -37,7 +27,7 @@ No painel do Tailscale:
    `100.x.y.z` é o endereço da VPS (`tailscale ip -4`). Se você já tem outras regras, some em vez de trocar.
 2. **OAuth client:** crie um com permissão de escrita em *Auth Keys* e a etiqueta `tag:ci`. O segredo aparece uma vez só.
 
-## 3. Chave SSH só do deploy
+## 2. Chave SSH só do deploy
 
 No notebook, crie a chave (sem senha, porque quem usa é o Actions):
 
@@ -49,21 +39,21 @@ ssh jarvis cat /etc/ssh/ssh_host_ed25519_key.pub     # vai em VPS_CHAVE_DO_SERVI
 
 Esta chave vale muito: seu usuário está no grupo `docker`, que equivale a root. Ela só funciona de dentro do Tailscale. Depois de cadastrar o segredo no GitHub, apague `~/.ssh/jarvis_deploy`. Para cancelar a chave, apague a linha `deploy-jarvis` do `authorized_keys` da VPS.
 
-## 4. Segredos no GitHub
+## 3. Segredos no GitHub
 
 Em Settings → Environments, crie **`producao`**. Em *Deployment branches and tags*, libere só a `main`: assim nenhuma outra branch lê os segredos. Cadastre como *Environment secrets*:
 
 | Segredo | O que é |
 |---|---|
-| `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET` | O OAuth client do passo 2 |
+| `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET` | O OAuth client do passo 1 |
 | `VPS_ENDERECO` | O endereço `100.x.y.z` da VPS |
 | `VPS_USUARIO` | O seu usuário na VPS |
 | `VPS_CHAVE_SSH` | O arquivo `~/.ssh/jarvis_deploy` inteiro |
-| `VPS_CHAVE_DO_SERVIDOR` | A linha `ssh-ed25519 AAAA...` do passo 3 |
+| `VPS_CHAVE_DO_SERVIDOR` | A linha `ssh-ed25519 AAAA...` do passo 2 |
 
 O GHCR não precisa de segredo: o token é o do próprio job e não fica na VPS.
 
-## 5. Primeiro deploy
+## 4. Primeiro deploy
 
 Actions → **Deploy** → *Run workflow*, na `main`. Sem algum segredo, ele para no começo e diz qual falta.
 

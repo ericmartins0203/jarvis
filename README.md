@@ -67,11 +67,16 @@ npm run dev
 npm test          # regras, parser, vistas e, com DATABASE_URL_TESTE, o banco (Vitest)
 npm run typecheck
 npm run build
+npm run e2e       # os fluxos no navegador, sobre a demo (precisa do build)
+npm run auditar   # falhas conhecidas que chegam ao app
 ```
+
+Os testes de navegador usam o Chrome instalado. No WSL, sem ele: `npx playwright install --with-deps chrome`.
 
 - `prisma/schema.prisma` e `prisma/migrations/`: o banco. `src/lib/banco.ts` cria o cliente.
 - `src/lib/tarefas/`: `regras.ts` (validação, adiar, concluir), `repositorio-banco.ts` e `repositorio-memoria.ts` (a demo), `visao.ts` (os recortes das telas), `parser.ts` e `importacao.ts` (o `tarefas.md`).
 - `src/lib/horas/`: `registro.ts` (lê o arquivo do hook), `regras.ts`, `visao.ts` e os repositórios. A conta do tempo é `atividade/calculo.mjs`, a mesma do resumo no terminal.
+- `e2e/`: os fluxos que já quebraram, no navegador. Cada teste liga a própria demo, com o relógio numa quarta-feira fixa.
 - `src/app/tarefas/`: as telas; `acoes.ts` são as Server Actions que gravam.
 - Next.js 16, React 19, Prisma 7, Postgres 18, Tailwind 4, TypeScript.
 

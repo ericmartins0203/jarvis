@@ -21,6 +21,8 @@ App (Next.js 16) do assistente pessoal do Eric. As tarefas moram num Postgres (P
 - **Hook de atividade** (`atividade/`): Node puro, sem dependência, sempre em silêncio e com saída 0; nunca o texto do pedido; ramo e nome de arquivo só nos projetos próprios (`docs/atividade.md`).
 - **Horas** (`src/lib/horas/`, guia em `docs/horas.md`): fatos antes de anotação. O registro é lido do arquivo e nunca vai para o banco; na tabela `horas` só entra decisão do Eric. A conta do tempo é uma só, `atividade/calculo.mjs` (`.mjs` sem dependência, tipos no `.d.mts`): o terminal e o app usam a mesma, e `temposDaSemana` é a única que gera sugestão. Uma sugestão por dia e projeto e um cronômetro por vez são garantias do banco (EXCLUDE e CHECK na migração). Quem grava passa o número que a tela mostrou; se mudou, recusa. Tudo que possa somar em dobro avisa antes, e a ciência vale só para aquele dia, projeto e tempo. Compare projetos com `lugar`/`chave` (sem maiúsculas) e grave o nome como veio.
 - **O segundo clique não decide** (`src/app/horas/duplo-clique.tsx`): nada que grava ou apaga pode aparecer debaixo do cursor nem receber o foco depois de um clique ou Enter. A linha decidida fica no lugar, quem abre uma confirmação vira "Voltar" ali mesmo (`Alternar`) e o foco vai para um lugar sem botão (`useFocoNoLugar`). Nada de trava por tempo.
+- **Testes de navegador** (`e2e/`): poucos, sobre a demo, com o relógio fixo de `e2e/relogio.mjs`. Defeito de clique, foco, arrasto ou tamanho de tela ganha um teste aqui, e a prova é vê-lo cair sem a correção. Clique duplo é `mouse.down`/`up` com `clickCount: 2`: o `mouse.click` com 2 dá mais dois cliques.
+- **Action nova entra por SHA,** com a versão no comentário (`scripts/repositorio.test.mjs` confere). Falha conhecida fora do app: motivo em `scripts/auditar.mjs`.
 - **Índice parcial, não:** o motor do Prisma o lê e o CI pode acusar diferença com o schema. Use `EXCLUDE ... WHERE`, que ele ignora.
 - Código, UI e commits em português; commits no formato `tipo(escopo): resumo`.
 - Next.js 16 mudou APIs (ex.: `searchParams` é Promise, `connection()` no lugar de `unstable_noStore`, `refresh()` de `next/cache` nas Server Actions). Antes de usar uma API do Next, confira a documentação em `node_modules/next/dist/docs/`.
@@ -31,7 +33,7 @@ Entrega que não é um ajuste pequeno começa por um spec em `specs/NNN-nome/`. 
 
 ## Antes de abrir PR
 
-`npm test && npm run typecheck && npm run build`. Para os testes do banco, `DATABASE_URL_TESTE` apontando para um banco descartável.
+`npm test && npm run typecheck && npm run build && npm run e2e`. Para os testes do banco, `DATABASE_URL_TESTE` apontando para um banco descartável.
 
 ## Material para posts
 

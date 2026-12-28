@@ -46,7 +46,7 @@ jobs:
             echo "::error::Faltam segredos no ambiente producao:$faltam. Veja docs/deploy.md."
             exit 1
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Monta e publica as imagens
@@ -70,13 +70,12 @@ jobs:
       contents: read
       packages: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Entra na rede como máquina temporária, que some no fim do job.
-      # ATENÇÃO: ainda por tag, que o dono pode mover, e este passo recebe segredos.
-      # Fixe por SHA ANTES de cadastrar os segredos (docs/deploy.md, passo 1).
-      - uses: tailscale/github-action@v4
+      # Entra na rede como máquina temporária, que some no fim do job. Por SHA, e não por
+      # tag: quem mudasse a tag receberia o segredo da rede.
+      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
         with:
           oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
           oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}

@@ -13,7 +13,7 @@ x-banco: &url-do-banco
 
 services:
   db:
-    # Postgres 18 com o pgvector já instalado (a busca no vault, na Etapa 5, usa).
+    # Postgres 18 com o pgvector já instalado (para a busca no vault, um dia).
     image: pgvector/pgvector:pg18
     restart: unless-stopped
     environment:

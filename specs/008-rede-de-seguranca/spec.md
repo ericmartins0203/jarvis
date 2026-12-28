@@ -1,7 +1,7 @@
 ---
 id: 008
 title: "Rede de segurança do repositório"
-status: rascunho
+status: revisao
 classificacao: pontual
 projeto: jarvis
 criado: 2026-12-25
@@ -37,3 +37,5 @@ Testar todas as telas, medir cobertura, testar contra o Google ou o Claude de ve
 ## Histórico
 
 - 2026-12-25 — rascunho criado. Hoje o `npm audit` acusa falhas altas no `mysql2` e no `effect`, que vêm com o Prisma e só entram na imagem de migração.
+- 2026-12-25 — aprovada pelo Eric; implementação começou.
+- 2026-12-25 — código pronto, em revisão no PR. O CA-08 espera o Eric.
