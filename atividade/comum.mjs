@@ -1,7 +1,7 @@
 // O que o hook, o resumo e o instalador têm em comum: onde ficam os dados e a configuração.
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 
 // Pela convenção XDG, um caminho relativo na variável é ignorado.
 const base = (variavel, padrao) =>
@@ -9,6 +9,13 @@ const base = (variavel, padrao) =>
 
 export const pastaDados = () => join(base("XDG_DATA_HOME", ".local/share"), "jarvis", "atividade");
 export const arquivoConfig = () => join(base("XDG_CONFIG_HOME", ".config"), "jarvis", "atividade.json");
+
+/** O settings.json do Claude Code, e a marca que diz quais ganchos dele são nossos. */
+export const arquivoDoClaude = () => resolve(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "settings.json");
+export const MARCA = "# jarvis-atividade";
+/** Os eventos em que o hook entra. */
+export const EVENTOS = ["SessionStart", "UserPromptSubmit", "PostToolUse", "Stop", "SessionEnd"];
+export const ehNosso = (h) => typeof h?.command === "string" && h.command.endsWith(MARCA);
 
 export const ehObjeto = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 const ehListaDeTextos = (v) => Array.isArray(v) && v.every((x) => typeof x === "string");

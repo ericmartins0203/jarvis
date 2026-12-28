@@ -1,13 +1,11 @@
 // Põe e tira o hook de atividade no settings.json do Claude Code, sem mexer no resto.
 // Uso: node atividade/instalar.mjs [--remover] [--simular]
 import { constants, copyFileSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { ehObjeto } from "./comum.mjs";
+import { arquivoDoClaude, ehNosso, ehObjeto, MARCA } from "./comum.mjs";
 
-const MARCA = "# jarvis-atividade";
 const aspas = (texto) => `'${texto.replaceAll("'", `'\\''`)}'`;
 const script = fileURLToPath(new URL("./registrar.mjs", import.meta.url));
 // O fim do comando garante silêncio e saída 0 até se o Node ou esta pasta sumirem.
@@ -22,7 +20,6 @@ const DESEJADOS = {
   SessionEnd: { hooks: [gancho] }, // o Claude Code está fechando: em segundo plano, poderia morrer antes
 };
 
-const ehNosso = (h) => typeof h?.command === "string" && h.command.endsWith(MARCA);
 const temNosso = (grupo) => Array.isArray(grupo?.hooks) && grupo.hooks.some(ehNosso);
 
 function falhar(mensagem) {
@@ -36,7 +33,7 @@ if (estranha) falhar(`Opção desconhecida: ${estranha}. Use --remover ou --simu
 const remover = opcoes.includes("--remover");
 const simular = opcoes.includes("--simular");
 
-let destino = resolve(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "settings.json");
+let destino = arquivoDoClaude();
 let texto = null;
 try {
   destino = realpathSync(destino); // se for um link (dotfiles), altera o arquivo de verdade

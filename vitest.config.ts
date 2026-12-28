@@ -10,6 +10,6 @@ export default defineConfig({
     },
   },
   test: {
-    include: ["src/**/*.test.ts", "atividade/*.test.mjs"],
+    include: ["src/**/*.test.ts", "atividade/*.test.mjs", "scripts/*.test.mjs"],
   },
 });

@@ -49,7 +49,7 @@ cp .env.example .env     # troque a senha nas duas linhas
 docker compose up -d --build
 ```
 
-e abra <http://localhost:3000>. O passo a passo, o importador e o que fazer se algo der errado estão em [docs/local.md](docs/local.md).
+e abra <http://localhost:3000>. O `npm run conferir` diz se está tudo certo e o que falta. O passo a passo, o importador e o que fazer se algo der errado estão em [docs/local.md](docs/local.md).
 
 Para ver com tarefas fictícias, sem banco: `npm install && npm run demo`.
 

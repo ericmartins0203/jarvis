@@ -72,6 +72,16 @@ jobs:
           test "$(curl -s -o /tmp/inicio.html -w '%{http_code}' http://127.0.0.1:3000/)" = 200
           grep -q 'Próximos dias' /tmp/inicio.html
           grep -q 'Tarefa fictícia do CI' /tmp/inicio.html
+      - name: O conferir acerta com o Docker de verdade
+        run: |
+          printf 'POSTGRES_PASSWORD=%s\nDATABASE_URL=postgresql://jarvis:%s@127.0.0.1:5432/jarvis\n' "$POSTGRES_PASSWORD" "$POSTGRES_PASSWORD" > .env
+          node scripts/conferir.mjs > /tmp/conferir.txt || { cat /tmp/conferir.txt; exit 1; }
+          cat /tmp/conferir.txt
+          migracoes=$(find prisma/migrations -mindepth 1 -type d | wc -l)
+          for frase in 'Docker no ar' 'Banco e app de pé' "Migrações aplicadas ($migracoes)" 'A tela responde'; do
+            grep -q "^ok  *$frase" /tmp/conferir.txt
+          done
+          ! grep -q "$POSTGRES_PASSWORD" /tmp/conferir.txt
       - name: Sem credencial do Google, a agenda fica quieta e só responde a este aparelho
         run: |
           url='http://127.0.0.1:3000/api/agenda?de=2026-12-21&ate=2026-12-27'
@@ -110,12 +120,21 @@ jobs:
 
           # O usuário do CI não é o uid 1000: a pasta 0700 não abre, e a tela diz.
           test "$(id -u)" != 1000
+          cp .env /tmp/env-antes
+          echo "JARVIS_ATIVIDADE=$JARVIS_ATIVIDADE" >> .env
+          if node scripts/conferir.mjs > /tmp/conferir.txt; then exit 1; fi
+          grep -q '^falta  *O app subiu antes de a JARVIS_ATIVIDADE entrar no .env' /tmp/conferir.txt
           docker compose up -d --no-deps --wait app
           abrir | grep -q 'o app não tem permissão para ler a pasta do registro'
+          if node scripts/conferir.mjs > /tmp/conferir.txt; then exit 1; fi
+          grep -q '^falta  *O app não tem permissão para ler o registro' /tmp/conferir.txt
+          grep -q "JARVIS_USUARIO=$(id -u):$(id -g)" /tmp/conferir.txt
 
           export JARVIS_USUARIO="$(id -u):$(id -g)"
           docker compose up -d --no-deps --wait app
           abrir | grep -q 'Confirmar projeto-ficticio'
+          node scripts/conferir.mjs | grep -q '^ok  *O app lê o registro de atividade'
+          mv /tmp/env-antes .env
           curl -fsS http://127.0.0.1:3000/ | grep -q 'Horas da semana'
           if docker compose exec -T app touch /atividade/teste; then
             echo "O container do app conseguiu escrever no registro."
@@ -173,6 +192,12 @@ jobs:
           test -z "$(docker ps -q --filter name=jarvis-mcp-run)"
           docker compose stop db
           npm run -s mcp:provar -- --sem-banco $mcp
+      - name: Com o banco parado, o conferir diz o que fazer
+        run: |
+          if node scripts/conferir.mjs > /tmp/conferir.txt; then exit 1; fi
+          cat /tmp/conferir.txt
+          test "$(grep -c '^falta' /tmp/conferir.txt)" = 1
+          grep -q '^falta  *O banco não está de pé' /tmp/conferir.txt
       - name: Logs
         if: always()
         run: docker compose logs

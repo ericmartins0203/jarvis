@@ -34,8 +34,10 @@ A primeira vez leva alguns minutos (baixa as imagens do Node e do Postgres e faz
 Para conferir:
 
 ```bash
-docker compose ps        # db e app "healthy"; migrar aparece como "exited (0)", que é o certo
+npm run conferir
 ```
+
+Ele diz, linha a linha, o que está certo, o que falta e como arrumar. A saída não leva dado seu. Para provar tudo de uma vez, na ordem, siga o [ensaio](ensaio.md).
 
 ## Usar
 
