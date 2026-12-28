@@ -21,7 +21,7 @@ USUARIO_GHCR="${2:-}"
 
 PACOTE="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "${JARVIS_PASTA:-/opt/jarvis}"
-[[ -f .env ]] || falha "falta o .env em $PWD (veja docs/deploy.md)."
+[[ -f .env ]] || falha "falta o .env em $PWD (veja docs/vps.md)."
 ANTERIOR="$(sed -n 's/^JARVIS_TAG=//p' .env)"
 
 TEMP="$(mktemp -d)"

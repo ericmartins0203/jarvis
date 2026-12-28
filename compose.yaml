@@ -1,4 +1,4 @@
-# JARVIS no notebook, em Docker. Guia: docs/local.md
+# JARVIS em Docker, no notebook (docs/local.md) e na VPS (docs/vps.md).
 #
 #   docker compose up -d --build   # sobe tudo (e refaz as imagens se o código mudou)
 #   docker compose logs -f app     # acompanha
@@ -21,7 +21,7 @@ services:
       POSTGRES_DB: jarvis
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env (veja docs/local.md)}
     ports:
-      # Só no notebook: para o `npm run dev`, o importador e um cliente SQL.
+      # Só neste aparelho: para o `npm run dev`, o importador e um cliente SQL.
       - "127.0.0.1:${JARVIS_DB_PORTA:-5432}:5432"
     volumes:
       # A partir do Postgres 18, a imagem guarda os dados em /var/lib/postgresql.
@@ -51,7 +51,8 @@ services:
     image: jarvis-app
     restart: unless-stopped
     ports:
-      # Só no próprio notebook. O acesso de fora vem depois, pelo Tailscale.
+      # Só neste aparelho. Na VPS, quem leva a tela até você é o Tailscale Serve,
+      # e é por isso que dá para confiar no cabeçalho dele (src/lib/acesso.ts).
       - "127.0.0.1:${JARVIS_PORTA:-3000}:3000"
     environment:
       <<: *url-do-banco
@@ -61,6 +62,8 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       JARVIS_URL: ${JARVIS_URL:-http://localhost:${JARVIS_PORTA:-3000}}
+      # Na VPS, o seu login no Tailscale: só ele abre a tela (docs/vps.md).
+      JARVIS_DONO: ${JARVIS_DONO:-}
       # Vazia = desligado. Quem diz é a variável do .env, não o que está montado.
       JARVIS_ATIVIDADE: ${JARVIS_ATIVIDADE:+/atividade}
     # Quem lê a pasta do registro, que é 0700: precisa ser o dono dela (docs/horas.md).

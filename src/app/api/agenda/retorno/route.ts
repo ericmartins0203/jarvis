@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { motivoDaRecusa } from "@/lib/acesso";
 import { cifrar } from "@/lib/agenda/cifra";
-import { configGoogle, hostPermitido, urlBase, urlDeRetorno } from "@/lib/agenda/config";
+import { configGoogle, urlBase, urlDeRetorno } from "@/lib/agenda/config";
 import { salvarConexao } from "@/lib/agenda/conexao";
 import { esquecerAgenda } from "@/lib/agenda/fonte";
 import { registrar } from "@/lib/agenda/leitor";
@@ -14,7 +15,7 @@ type Resultado = "ok" | "negado" | "sem-permissao" | "invalido" | "falha";
 
 /** A volta do Google. Qualquer caminho termina em /agenda, sem o código na URL e sem o cookie. */
 export async function GET(pedido: NextRequest) {
-  if (!hostPermitido(pedido.headers.get("host"))) return new Response("Endereço não permitido.", { status: 403 });
+  if (motivoDaRecusa(pedido.headers)) return new Response("Acesso não permitido.", { status: 403 });
   const resultado = await concluir(pedido);
   const resposta = NextResponse.redirect(new URL(`/agenda?r=${resultado}`, urlBase()), 303);
   resposta.cookies.set(COOKIE, "", { ...opcoesDoCookie(), maxAge: 0 });

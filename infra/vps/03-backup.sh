@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Liga o backup diário do banco do JARVIS. Rode depois do primeiro deploy:
-#   sudo bash /opt/jarvis/pacote/infra/vps/03-backup.sh
+# Liga o backup diário do banco do JARVIS. Rode com o app no ar (docs/backup.md):
+#   sudo bash /opt/jarvis/infra/vps/03-backup.sh
 #
 # Na primeira vez, cria o /etc/jarvis/backup.env para você preencher e para.
 # Na segunda, cria o repositório do restic, faz o primeiro backup e liga o
@@ -13,7 +13,7 @@ aviso() { printf '\033[1;33m%s\033[0m\n' "$*"; }
 falha() { printf '\033[1;31mErro: %s\033[0m\n' "$*" >&2; exit 1; }
 
 [[ $EUID -eq 0 ]] || falha "rode com sudo."
-[[ -f /opt/jarvis/.env ]] || falha "faça o primeiro deploy antes (docs/deploy.md)."
+[[ -f /opt/jarvis/.env ]] || falha "ponha o JARVIS no ar antes (docs/vps.md)."
 AQUI="$(cd "$(dirname "$0")" && pwd)"
 CONFIG=/etc/jarvis/backup.env
 DESTINO=/usr/local/lib/jarvis
@@ -29,7 +29,7 @@ install -d -m 700 /etc/jarvis
 if [[ ! -f "$CONFIG" ]]; then
   install -m 600 /dev/null "$CONFIG"
   cat > "$CONFIG" <<'FIM'
-# Backup do JARVIS. O que é cada um e onde criar: docs/deploy.md
+# Backup do JARVIS. O que é cada um e onde criar: docs/backup.md
 # Mantenha as aspas simples.
 
 # R2: s3:https://ID_DA_CONTA.r2.cloudflarestorage.com/NOME_DO_BUCKET

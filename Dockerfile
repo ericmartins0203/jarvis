@@ -1,5 +1,4 @@
-# Imagens do JARVIS. As mesmas rodam no notebook (compose.yaml) e, na
-# Etapa 2, na VPS:
+# Imagens do JARVIS. As mesmas rodam no notebook e na VPS (compose.yaml):
 #   app        — o servidor do Next (standalone), sem root
 #   mcp        — o servidor MCP, um arquivo só, iniciado pelo Claude (docs/mcp.md)
 #   migracoes  — roda `prisma migrate deploy` e sai
@@ -59,7 +58,8 @@ COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --chown=node:node fixtures/demo ./fixtures/demo
 USER node
 EXPOSE 3000
-# Saudável = o servidor responde e consegue ler as tarefas do banco.
+# Saudável = o servidor responde e consegue ler as tarefas do banco. Com JARVIS_DONO,
+# o app não abre exceção nem para isto: o healthcheck se identifica como o dono.
 HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=3 \
-  CMD wget -q --spider http://127.0.0.1:3000/api/tarefas || exit 1
+  CMD wget -q --spider --header "Tailscale-User-Login: $JARVIS_DONO" http://127.0.0.1:3000/api/tarefas || exit 1
 CMD ["node", "server.js"]

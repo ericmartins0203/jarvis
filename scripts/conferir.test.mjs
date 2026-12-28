@@ -28,7 +28,7 @@ const container = (Service, extra = {}) => ({ Service, State: "running", Health:
 const escreverEnv = (extra = {}) => {
   const env = {
     POSTGRES_PASSWORD: SENHA, DATABASE_URL: `postgresql://jarvis:${SENHA}@127.0.0.1:5432/jarvis`, JARVIS_PORTA: String(servidor.address().port),
-    GOOGLE_CLIENT_SECRET: SEGREDOS.token, JARVIS_URL: `https://${SEGREDOS.endereco}`, JARVIS_ATIVIDADE: "~/.local/share/jarvis/atividade", ...extra,
+    GOOGLE_CLIENT_SECRET: SEGREDOS.token, JARVIS_URL: `https://${SEGREDOS.endereco}`, JARVIS_DONO: SEGREDOS.email, JARVIS_ATIVIDADE: "~/.local/share/jarvis/atividade", ...extra,
   };
   escrever(join(projeto, ".env"), Object.entries(env).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}=${v}\n`).join(""));
 };
@@ -82,7 +82,9 @@ beforeEach(async () => {
   projeto = join(casa, "jarvis");
   bin = join(casa, "bin");
   servidor = createServer((pedido, resposta) => {
-    const r = pedido.url.startsWith("/api/tarefas") ? app.tarefas : { status: 200, corpo: app.agenda };
+    let r = pedido.url.startsWith("/api/tarefas") ? app.tarefas : { status: 200, corpo: app.agenda };
+    // Como o app de verdade com JARVIS_DONO: sem o cabeçalho certo, nada.
+    if (app.dono && pedido.headers["tailscale-user-login"] !== app.dono) r = { status: 403, corpo: "Este JARVIS só abre para o dono." };
     resposta.writeHead(r.status, { "content-type": "application/json" });
     resposta.end(typeof r.corpo === "string" ? r.corpo : JSON.stringify(r.corpo));
   });
@@ -103,6 +105,16 @@ describe("conferir", () => {
     ]);
     expect(r.saida).toContain("Tudo certo.");
     expect(r.codigo).toBe(0);
+  });
+
+  it("spec 002: com JARVIS_DONO, se identifica; se o app espera outro dono, diz onde olhar", async () => {
+    app.dono = SEGREDOS.email;
+    expect((await conferir()).codigo).toBe(0);
+    app.dono = "outro-dono";
+    const r = await conferir();
+    expect(linhasDe(r, "falta")).toEqual(["A tela recusou a conferência."]);
+    expect(r.saida).toContain("JARVIS_DONO");
+    expect(r.saida).not.toContain(SEGREDOS.email);
   });
 
   it("CA-01: entende o Compose antigo, que devolve uma lista", async () => {

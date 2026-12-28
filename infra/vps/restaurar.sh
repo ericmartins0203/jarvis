@@ -131,5 +131,5 @@ passo "Pronto"
 cat <<FIM
 - Confira o JARVIS. Quando estiver tudo certo, apague a cópia:
     docker compose exec db dropdb -U jarvis $GUARDADO
-- Para desfazer, veja "Restaurar" em docs/deploy.md.
+- Para desfazer, veja "Restaurar" em docs/backup.md.
 FIM

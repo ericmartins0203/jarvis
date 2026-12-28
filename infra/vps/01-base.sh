@@ -39,7 +39,7 @@ APT=(apt-get -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force
 passo "1/7 Atualizando o sistema"
 apt-get update -q
 "${APT[@]}" upgrade
-"${APT[@]}" install ca-certificates curl gnupg ufw unattended-upgrades
+"${APT[@]}" install ca-certificates curl git gnupg ufw unattended-upgrades
 timedatectl set-timezone "$FUSO"
 echo "Fuso: $(timedatectl show -p Timezone --value)"
 

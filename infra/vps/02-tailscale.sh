@@ -39,11 +39,14 @@ passo "3/3 Fechar o SSH para a internet"
 if ! grep -qE '^OpenSSH +ALLOW +Anywhere' <<< "$(ufw status)"; then
   echo "O SSH já está fechado para a internet."
 else
-  aviso "Teste antes. No notebook, com o Tailscale ligado, abra OUTRO terminal:"
+  aviso "Antes, duas coisas. No notebook, com o Tailscale ligado, abra OUTRO terminal:"
   echo "    ssh -i ~/.ssh/vps_jarvis $USUARIO@$IP_TS"
   echo
+  aviso "E desligue a expiração desta máquina, senão em 180 dias ela sai da rede, e nem o SSH entra:"
+  echo "    https://login.tailscale.com/admin/machines → jarvis → ⋯ → Disable key expiry"
+  echo
   aviso "Não feche este terminal até o teste dar certo."
-  read -r -p "Entrou pelo endereço do Tailscale? Posso fechar o SSH para a internet? [s/N] " resposta
+  read -r -p "Entrou pelo Tailscale e desligou a expiração? Posso fechar o SSH para a internet? [s/N] " resposta
   if [[ "${resposta,,}" != "s" ]]; then
     aviso "O SSH continua aberto para a internet (só por chave). Quando o teste der certo, rode de novo."
     exit 0
@@ -60,6 +63,9 @@ cat <<EOF
       User $USUARIO
       IdentityFile ~/.ssh/vps_jarvis
 - Sem o Tailscale ligado no notebook, o ssh não conecta: é o esperado.
+- Confira se a expiração da máquina está desligada (Disable key expiry), em
+  https://login.tailscale.com/admin/machines
+- Próximo passo: a tela no ar (docs/vps.md, passo 3).
 - Se um dia perder o acesso, o painel da Hostinger tem opções de emergência
   (console e modo de recuperação). Vale localizar essas opções antes de precisar.
 EOF

@@ -4,12 +4,13 @@ import { banco, bancoConfigurado } from "@/lib/banco";
 import { lerDemo } from "./arquivo";
 import { hojeNoFuso } from "./datas";
 import { fusoConfigurado, hoje } from "./fuso";
+import { modoDemo } from "./modo";
 import type { Repositorio } from "./repositorio";
 import { RepositorioNoBanco } from "./repositorio-banco";
 import { RepositorioEmMemoria } from "./repositorio-memoria";
 import type { Tarefa } from "./tipos";
 
-export { fusoConfigurado, hoje };
+export { fusoConfigurado, hoje, modoDemo };
 
 // De onde a tela lê e onde grava: o Postgres (DATABASE_URL) ou, no modo
 // demo, tarefas fictícias na memória do servidor.
@@ -19,10 +20,6 @@ export type Modo = "banco" | "demo";
 export type Fonte =
   | { ok: true; modo: Modo; tarefas: Tarefa[]; hoje: string; fuso: string }
   | { ok: false; motivo: "sem-banco" | "erro-banco"; detalhe?: string; hoje: string; fuso: string };
-
-export function modoDemo(): boolean {
-  return ["1", "true", "sim"].includes((process.env.JARVIS_DEMO ?? "").trim().toLowerCase());
-}
 
 const global = globalThis as { jarvisDemo?: Promise<RepositorioEmMemoria> };
 

@@ -2,8 +2,9 @@
 
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { motivoDaRecusa } from "@/lib/acesso";
 import { decifrar } from "@/lib/agenda/cifra";
-import { configGoogle, hostPermitido, urlBase, urlDeRetorno } from "@/lib/agenda/config";
+import { configGoogle, urlBase, urlDeRetorno } from "@/lib/agenda/config";
 import { apagarConexao, lerConexao } from "@/lib/agenda/conexao";
 import { esquecerAgenda } from "@/lib/agenda/fonte";
 import { registrar } from "@/lib/agenda/leitor";
@@ -24,7 +25,7 @@ export async function conectarAgenda(): Promise<void> {
 /** Apaga daqui primeiro, sempre; depois tenta avisar o Google. */
 export async function desconectarAgenda(): Promise<void> {
   if (modoDemo()) redirect("/agenda");
-  if (!hostPermitido((await headers()).get("host"))) redirect("/agenda?r=endereco");
+  if (motivoDaRecusa(await headers())) redirect("/agenda?r=endereco");
   let resultado = "falha-desconectar";
   try {
     const c = await lerConexao();
